@@ -7,7 +7,8 @@ import { questFor, routeBetween } from '../src/chronicle/quests.ts';
 import { depthOf, hoard, roomsOf, type SiteKind } from '../src/chronicle/sites.ts';
 import { threadsAt, type ThreadKind } from '../src/chronicle/threads.ts';
 import { drawDungeon } from '../src/plans/dungeon.ts';
-import { drawTown, wallsOf } from '../src/plans/town.ts';
+import { wallsOf } from '../src/chronicle/town-life.ts';
+import { drawTown } from '../src/plans/town.ts';
 import { chronicle, fingerprint, history } from './helpers.ts';
 
 const w = history(480, [], { seed: 's-1', size: 'medium' });

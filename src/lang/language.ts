@@ -193,6 +193,30 @@ export class Language {
     }, 11, key);
   }
 
+  /**
+   * A place name that is not reserved. Anything named while reading history rather than
+   * making it must use this: reserving a name would change what the simulation picks next.
+   */
+  name(key: number, traits: Concept[], kinds: Concept[]): Named {
+    let text = '';
+    let gloss = '';
+    for (let i = 0; i < 12; i++) {
+      const rng = new Rng(this.key, 21, key, i);
+      const kind = rng.pick(kinds);
+      const trait = rng.pick(traits.filter((t) => t !== kind));
+      text = capital(this.join(this.words.get(trait)!, this.words.get(kind)!));
+      gloss = `${trait} ${kind}`;
+      const flat = text.toLowerCase();
+      if (text.length >= 3 && text.length <= 11 && !AWKWARD.test(flat) && !ORDINARY.has(flat)) break;
+    }
+    return { text, gloss };
+  }
+
+  /** Whether some town or feature already goes by a name. */
+  taken(text: string): boolean {
+    return this.used.has(text.toLowerCase());
+  }
+
   /** A name for a natural feature: one evocative word. */
   nature(key: number, traits: Concept[]): Named {
     return this.claim((rng) => {

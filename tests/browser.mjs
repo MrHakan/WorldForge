@@ -221,8 +221,75 @@ const cases = {
     await app(page, (a) => a.setYear(40));
     await page.waitForFunction(() => /year 40$/.test(document.querySelector('.plan .caption').textContent));
     assert.ok((await lots()) < grown, 'the town was smaller once');
+
+    // Its numbers and the list beside it point at each other, and its page is about life there.
+    await app(page, (a) => a.setYear(260));
+    await page.waitForFunction(() => /year 260$/.test(document.querySelector('.plan .caption').textContent));
+    await page.locator('.plan svg .mark').first().click();
+    await page.locator('.rooms li.lit').waitFor();
+    assert.ok((await page.locator('.market tr').count()) >= 2, 'there is something to buy');
+    assert.ok((await page.locator('.folk li').count()) >= 4, 'somebody lives here');
+    await page.screenshot({ path: `${OUT}/town.png` });
     await page.keyboard.press('Escape');
     await page.locator('.plan').waitFor({ state: 'hidden' });
+    assert.deepEqual(errors, []);
+    await context.close();
+  },
+
+  async 'meet a family and follow a war'() {
+    const { page, errors, context } = await open({ viewport: { width: 1200, height: 800 } }, `${HOME}#seed=browser-4&size=small&years=300`, noWebGL);
+    // A ruler has a face, a life and a family that can be walked through.
+    await app(page, (a) => a.look({ kind: 'person', id: a.world.people.find((p) => p.father >= 0 && p.children.length > 1 && p.died > 0 && p.roles.some((r) => r.kind === 'ruler')).id }));
+    await page.locator('.page-head .portrait').waitFor();
+    await page.getByRole('button', { name: 'Family tree' }).click();
+    await page.locator('.plan .kin').first().waitFor();
+    const shown = () => app(page, (a) => a.page.ref.id);
+    const before = await shown();
+    const other = await page.evaluate((id) => [...document.querySelectorAll('.plan .kin')].map((k) => Number(k.dataset.person)).find((k) => k !== id), before);
+    await page.locator(`.plan .kin[data-person="${other}"]`).click();
+    await page.waitForFunction((id) => window.worldforge.app.page.ref.id === id, other);
+    await page.locator('.plan .kin').first().waitFor();
+    await page.screenshot({ path: `${OUT}/family.png` });
+    await page.getByRole('button', { name: 'Back to the map' }).click();
+
+    // A war is told year by year, and each year leads to the field.
+    await app(page, (a) => a.look({ kind: 'war', id: a.world.wars.filter((x) => x.end > 0).sort((x, y) => y.battles.length - x.battles.length)[0].id }));
+    await page.locator('.chapters li').nth(1).waitFor();
+    const year = Number(await page.locator('.chapters h4 button').nth(1).textContent());
+    await page.locator('.chapters h4 button').nth(1).click();
+    await page.waitForFunction((y) => document.querySelector('.clock-year').textContent === String(y), year);
+    await page.getByRole('button', { name: /^Plan of the/ }).first().click();
+    await page.locator('.plan:not([hidden]) .side-name').first().waitFor();
+    assert.equal(await page.locator('.plan .side-name').count(), 2);
+    assert.equal(await page.locator('.page .face').count(), 2);
+    await page.screenshot({ path: `${OUT}/battle.png` });
+    assert.deepEqual(errors, []);
+    await context.close();
+  },
+
+  async 'lean in to the map'() {
+    const { page, errors, context } = await open({ viewport: { width: 900, height: 600 } });
+    assert.match(await page.locator('.scale').textContent(), /^\d+ km$/);
+    const far = await page.evaluate(() => window.worldforge.atlas.overlay.spots.length);
+    const spot = await page.evaluate(async () => {
+      const { app: a, atlas } = window.worldforge;
+      const e = a.world.events.find((x) => x.kind === 'castle built');
+      const p = a.world.land[e.province];
+      atlas.camera.go(p.x, p.y, atlas.camera.fit * 8, 0);
+      atlas.touch();
+      await new Promise((r) => setTimeout(r, 1500));
+      const at = atlas.overlay.spots.find((s) => s.spot.ref?.kind === 'event' && s.y > 40 && s.y < atlas.camera.height - 40 && s.x > 300 && s.x < atlas.camera.width - 70);
+      const kinds = [...new Set(atlas.overlay.spots.map((s) => s.spot.kind))];
+      return { kinds, at: at && { x: at.x, y: at.y, id: at.spot.ref.id, name: at.spot.name || at.spot.note } };
+    });
+    assert.equal(far, 0, 'from afar the map stays plain');
+    assert.ok(spot.kinds.includes('village') && spot.kinds.length >= 3, spot.kinds.join());
+    assert.ok(spot.at, 'something to click');
+    await page.mouse.move(spot.at.x, spot.at.y);
+    await page.waitForFunction((n) => document.querySelector('.map-tip b')?.textContent === n, spot.at.name);
+    await page.mouse.click(spot.at.x, spot.at.y);
+    await page.waitForFunction((id) => window.worldforge.app.page.ref?.kind === 'event' && window.worldforge.app.page.ref.id === id, spot.at.id);
+    await page.screenshot({ path: `${OUT}/close.png` });
     assert.deepEqual(errors, []);
     await context.close();
   },

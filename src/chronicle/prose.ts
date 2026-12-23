@@ -5,12 +5,13 @@ import { tell, type Chronicle, type Link, type Rich } from './chronicle.ts';
 export function count(n: number): string {
   if (n >= 1e6) return `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)} million`;
   if (n >= 1e4) return `${Math.round(n / 1000).toLocaleString('en')},000`;
-  if (n >= 1000) return (Math.round(n / 100) * 100).toLocaleString('en');
+  if (n >= 995) return (Math.round(n / 100) * 100).toLocaleString('en');
   return String(Math.max(1, Math.round(n / 10) * 10));
 }
 
 const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 export const number = (n: number): string => WORDS[n] ?? String(n);
+export const withArticle = (noun: string): string => `${/^[aeiou]/i.test(noun) ? 'an' : 'a'} ${noun}`;
 export const provinces = (n: number): string => (n === 1 ? 'one province' : `${number(n)} provinces`);
 export const sentence = (rich: Rich): Rich => {
   const out = [...rich];
@@ -181,7 +182,7 @@ function write(c: Chronicle, e: HistoryEvent): Rich {
     case 'book written': {
       const x = w.works[e.work!];
       const about = w.events[x.about];
-      return tell`${who()} of ${at()} wrote ${c.work(x.id)}, a ${x.form} of ${subject(c, about)}.`;
+      return tell`${who()} of ${at()} wrote ${c.work(x.id)}, ${withArticle(x.form)} of ${subject(c, about)}.`;
     }
     case 'treasure made':
       return tell`${c.work(e.work!)} was made for ${who()} at ${at()}.`;
@@ -207,6 +208,44 @@ function write(c: Chronicle, e: HistoryEvent): Rich {
       return tell`The river rose over ${at()} and drowned ${count(e.amount!)}.`;
     case 'city rises':
       return e.amount === 100000 ? tell`${at()}${inRealm()} became a city of a hundred thousand.` : tell`${at()}${inRealm()} had grown into a great city.`;
+    case 'castle built':
+      return tell`${realm()} built the castle of ${e.note!} above ${at()}, to watch the road to ${c.place(e.amount!, y)}.`;
+    case 'monastery founded':
+      return tell`Followers of ${c.faith(e.faith!)} founded the monastery of ${e.note!}, outside ${at()}.`;
+    case 'school founded':
+      return tell`${at()} opened a school of ${['law', 'medicine', 'grammar', 'music', 'numbers', 'painting'][e.amount!]}, the first in that part of ${realm()}.`;
+    case 'bridge built':
+      return tell`A stone bridge was finished at ${at()}. The ferrymen petitioned ${who()} against it, and lost.`;
+    case 'charter':
+      return tell`${who()} of ${realm()} granted ${at()} a charter: ${['its own court', 'its own walls and the keeping of them', 'a fair of nine days', 'freedom from the salt tax'][e.amount!]}, in return for a loan.`;
+    case 'law code':
+      return tell`${who()} had the laws of ${realm()} written down and read aloud in every market.`;
+    case 'voyage':
+      return tell`Captain ${who()} of ${realm()} came home from ${at()} with ${['a chart nobody believed', 'half the crew and a hold full of dyes', 'a bird that could swear', 'seeds, sickness and a map', 'two ships fewer and a great deal to say'][e.amount!]}.`;
+    case 'tournament':
+      return tell`${who()} held a tournament at ${at()}. ${e.rival !== undefined ? tell`${other()} took the prize${['', ' with a broken wrist', ', to general surprise', ' and gave it away', ' for the third time'][e.amount!]}` : 'A stranger took the prize and would not give a name'}.`;
+    case 'pilgrimage':
+      return tell`${who()} of ${realm()} went on pilgrimage to ${at()}${e.foe !== undefined ? tell`, through ${foe()}, unarmed` : ''}.`;
+    case 'embassy':
+      return tell`Envoys from ${realm()} reached the court of ${foe()} with ${['forty bolts of cloth', 'a clock', 'a pair of cranes', 'a proposal nobody had expected', 'a physician', 'a letter that took three days to translate'][e.amount!]}.`;
+    case 'attempt':
+      return tell`Someone tried to kill ${who()} of ${realm()}${[', with poison meant for wine', ' at prayer', '. The dog died instead', ', from a window that had been bricked up the week before', ', and was found to be in the pay of nobody at all', '. The guard who stopped it was promoted, and then dismissed'][e.amount!]}.`;
+    case 'scandal':
+      return tell`All of ${at()} was talking about ${who()} and ${['the portrait', 'the dancing master', 'a letter read out by mistake', 'the second set of rooms', 'the missing necklace', 'the child at the farm'][e.amount!]}.`;
+    case 'jubilee':
+      return tell`${realm()} marked ${who()}’s ${e.amount === 25 ? 'twenty-fifth' : e.amount === 40 ? 'fortieth' : 'fiftieth'} year in power${e.amount === 25 ? ' with three days of free bread' : '. Few could remember anyone else'}.`;
+    case 'comet':
+      return e.amount === 0
+        ? tell`A comet hung over ${at()} for a month. It was the first anyone had written down.`
+        : tell`The comet came back, as it had in ${w.events[e.causes[0]]?.year ?? y}. In ${at()} people paid to stand on roofs.`;
+    case 'feud':
+      return tell`${who()} and ${other()} stopped speaking. ${realm()} had two courts for a while, at opposite ends of the same palace.`;
+    case 'trial':
+      return tell`In ${at()}, ${number([1, 3, 7, 12][e.amount!])} ${e.amount === 0 ? 'person was' : 'people were'} tried for keeping ${c.faith(e.faith!)}. ${['The judge was one of them', 'All were fined, and all paid', 'They were sent over the border', 'The crowd would not let the sentence be read'][e.amount!]}.`;
+    case 'bandits':
+      return tell`The road past ${at()} was not safe that year. ${['The bandits wore uniforms', 'The bandits kept accounts', 'Two tax collectors were sent home without their trousers', 'Everyone knew where the bandits lived, and nobody said', 'The bandits were led by a priest'][e.amount!]}.`;
+    case 'frost fair':
+      return tell`The river froze at ${at()}, and stalls were set up on the ice.`;
     case 'intervention':
       return tell`${CHANGE_TEXT[e.note as ChangeKind]}, at ${at()}.`;
     default:
@@ -240,6 +279,9 @@ export function subject(c: Chronicle, e: HistoryEvent): Rich {
     case 'new house': return tell`the rise of ${c.house(e.house!)}`;
     case 'coup': return tell`${c.person(e.person!)}’s seizure of ${c.land(e.realm!)}`;
     case 'city rises': return tell`the splendour of ${c.place(e.province!, y)}`;
+    case 'comet': return tell`the comet`;
+    case 'law code': return tell`the laws of ${c.person(e.person!)}`;
+    case 'voyage': return tell`the voyage of ${c.person(e.person!)}`;
     case 'intervention': return tell`a strange providence at ${c.place(e.province!, y)}`;
     default: return e.realm !== undefined && e.realm >= 0 ? tell`the deeds of ${c.land(e.realm)}` : tell`those times`;
   }

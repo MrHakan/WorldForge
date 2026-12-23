@@ -1,8 +1,12 @@
 import type { Chronicle } from '../chronicle/chronicle.ts';
+import { Countryside, marchesAt, type Spot } from '../chronicle/places.ts';
 import type { Ref } from '../sim/types.ts';
+import { INKS } from '../util/inks.ts';
+import { Rng } from '../util/rng.ts';
 import type { Feature, Geography } from '../world/types.ts';
 import type { Camera } from './camera.ts';
 import type { Lens } from './lenses.ts';
+import { spotPicture, townPicture } from './pictures.ts';
 
 const INK = '#14293a';
 const HALO = 'rgba(250,251,248,.86)';
@@ -40,6 +44,8 @@ export class Overlay {
   readonly canvas: HTMLCanvasElement;
   /** Town symbols on screen after the last draw, for picking. */
   marks: { p: number; x: number; y: number; r: number }[] = [];
+  /** Smaller things on screen after the last draw: castles, villages, passes and the like. */
+  spots: { spot: Spot; x: number; y: number; r: number }[] = [];
   /** Screen areas lettering should keep clear of, because something else is printed there. */
   avoid: Box[] = [];
   private ctx: CanvasRenderingContext2D;
@@ -49,6 +55,9 @@ export class Overlay {
   private pathIsSea: boolean[] = [];
   private labels: { owners: Int32Array; list: RealmLabel[] } | null = null;
   private widths = new Map<string, number>();
+  private country: { of: Chronicle; is: Countryside } | null = null;
+  private listed: { key: string; of: Chronicle | null; list: Spot[] } = { key: '', of: null, list: [] };
+  private parcels = new Map<string, Path2D[]>();
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -65,6 +74,8 @@ export class Overlay {
   setGeography(geo: Geography | null, relief: number): void {
     this.geo = geo;
     this.labels = null;
+    this.country = null;
+    this.parcels.clear();
     this.rivers = [];
     this.pathShapes = [];
     if (!geo) return;
@@ -122,6 +133,7 @@ export class Overlay {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, W, H);
     this.marks = [];
+    this.spots = [];
     if (!geo) return;
     const { scale } = camera;
     const sheet = () => ctx.setTransform(scale * ratio, 0, 0, scale * ratio, (camera.width / 2 - camera.x * scale) * ratio, (camera.height / 2 - camera.y * scale) * ratio);
@@ -139,6 +151,7 @@ export class Overlay {
       ctx.stroke(this.rivers[i]);
     });
     if (!scene) return;
+    if (zoom > 6.5 && (scene.lens === 'land' || scene.lens === 'realms')) this.drawFields(camera, scene, zoom);
     this.drawRoutes(scene, scale, zoom);
     if (scene.route?.length) {
       for (const [color, width, dash] of [['#fff', 6.5, []], [SIGNAL, 3, [7, 5]]] as const) {
@@ -151,11 +164,160 @@ export class Overlay {
     }
     screen();
     this.drawTroubles(camera, scene);
+    if (scene.lens === 'realms' || scene.lens === 'land') this.drawMarches(camera, scene, zoom);
 
     const boxes: Box[] = [...this.avoid];
     this.drawFeatures(camera, scene, zoom, boxes);
     const letters = scene.lens === 'realms' ? this.drawRealms(camera, scene) : [];
     this.drawTowns(camera, scene, zoom, boxes, letters);
+    if (zoom > 2.1) this.drawSpots(camera, scene, zoom, boxes);
+  }
+
+  private spotsOf(scene: Scene): Spot[] {
+    const { chronicle: c, year } = scene;
+    // Another timeline of the same world has the same hills but not the same castles.
+    if (this.country?.of.w.key !== c.w.key || !this.country) this.country = { of: c, is: new Countryside(c) };
+    const key = `${year}|${c.aliases.size}`;
+    if (this.listed.key !== key || this.listed.of !== c) this.listed = { key, of: c, list: this.country.is.at(c, year).sort((a, b) => b.rank - a.rank) };
+    return this.listed.list;
+  }
+
+  /** Ploughland around the villages, drawn on the sheet itself. */
+  private drawFields(camera: Camera, scene: Scene, zoom: number): void {
+    const { ctx } = this;
+    const { land } = scene.chronicle.w;
+    const colours = ['#ead98a', '#cfdc92', '#dcc07a', '#b6cf82'];
+    const [x0, y0] = camera.toSheet(-60, -60);
+    const [x1, y1] = camera.toSheet(camera.width + 60, camera.height + 160);
+    ctx.globalAlpha = Math.min(1, (zoom - 6.5) / 2.5) * (scene.lens === 'land' ? 0.62 : 0.34);
+    for (const v of this.spotsOf(scene)) {
+      if (v.kind !== 'village' || v.x < x0 || v.x > x1 || v.y < y0 || v.y > y1 || land[v.province].fertility < 0.12) continue;
+      const id = `${v.x},${v.y}`;
+      let shapes = this.parcels.get(id);
+      if (!shapes) {
+        const rng = new Rng(Math.round(v.x * 97), Math.round(v.y * 89), 810);
+        const turn = rng.range(0, 3.14);
+        const [a, b] = [Math.cos(turn), Math.sin(turn)];
+        shapes = colours.map(() => new Path2D());
+        const h = this.heightAt(v.x, v.y) * camera.relief;
+        for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
+          if ((i === 0 && j === 0) || rng.chance(0.24)) continue;
+          const [u, k] = [i * 0.52 + rng.range(-0.04, 0.04), j * 0.36 + rng.range(-0.03, 0.03)];
+          if (this.wetAt(v.x + u * a - k * b, v.y + u * b + k * a)) continue;
+          const shape = shapes[rng.int(0, colours.length - 1)];
+          [[-0.24, -0.16], [0.24, -0.16], [0.24, 0.16], [-0.24, 0.16]].forEach(([p, q], n) => {
+            const [px, py] = [v.x + (u + p) * a - (k + q) * b, v.y + (u + p) * b + (k + q) * a - h];
+            if (n) shape.lineTo(px, py);
+            else shape.moveTo(px, py);
+          });
+          shape.closePath();
+        }
+        this.parcels.set(id, shapes);
+      }
+      shapes.forEach((shape, i) => {
+        ctx.fillStyle = colours[i];
+        ctx.fill(shape);
+      });
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  private wetAt(x: number, y: number): boolean {
+    const { geo } = this;
+    if (!geo) return true;
+    return geo.water[Math.max(0, Math.min(geo.h - 1, Math.floor(y))) * geo.w + Math.max(0, Math.min(geo.w - 1, Math.floor(x)))] > -0.3;
+  }
+
+  /** Where armies went, as arrows in their own colours: solid if they took the place, cut short if not. */
+  private drawMarches(camera: Camera, scene: Scene, zoom: number): void {
+    const { ctx } = this;
+    const { w } = scene.chronicle;
+    for (const m of marchesAt(scene.chronicle, scene.year)) {
+      if (m.dead < 900 && zoom < 2) continue;
+      const [a, b] = [w.land[m.from], w.land[m.to]];
+      let [ax, ay] = camera.toScreen(a.x, a.y, this.heightAt(a.x, a.y));
+      const [bx, by] = camera.toScreen(b.x, b.y, this.heightAt(b.x, b.y));
+      let gap = Math.hypot(bx - ax, by - ay);
+      if (gap < 1) continue;
+      // Seen from afar provinces are small: let the arrow come from further back, so that it can be read.
+      const least = Math.min(54, 30 + Math.sqrt(m.dead) * 0.3);
+      if (gap < least) {
+        [ax, ay] = [bx - ((bx - ax) / gap) * least, by - ((by - ay) / gap) * least];
+        gap = least;
+      }
+      if ( Math.max(ax, bx) < 0 || Math.max(ay, by) < 0 || Math.min(ax, bx) > camera.width || Math.min(ay, by) > camera.height) continue;
+      const [ux, uy] = [(bx - ax) / gap, (by - ay) / gap];
+      const wide = Math.min(11, 4 + Math.sqrt(m.dead) / 26) * Math.min(1.7, 0.84 + zoom * 0.1);
+      const [from, to] = [Math.min(gap * 0.2, 14), m.won ? gap - Math.min(gap * 0.16, 10) : gap * 0.68];
+      const bend = gap * 0.13 * (m.from < m.to ? 1 : -1);
+      const at = (t: number, side: number): [number, number] => {
+        const s = (t - from) / (to - from);
+        const off = bend * 4 * s * (1 - s) + side;
+        return [ax + ux * t - uy * off, ay + uy * t + ux * off];
+      };
+      const neck = to - wide * 2.1;
+      if (neck <= from) continue;
+      ctx.beginPath();
+      const steps = 9;
+      for (let i = 0; i <= steps; i++) ctx[i ? 'lineTo' : 'moveTo'](...at(from + ((neck - from) * i) / steps, -wide * (0.28 + (0.4 * i) / steps)));
+      ctx.lineTo(...at(neck, -wide * 1.45));
+      ctx.lineTo(...at(to, 0));
+      ctx.lineTo(...at(neck, wide * 1.45));
+      for (let i = steps; i >= 0; i--) ctx.lineTo(...at(from + ((neck - from) * i) / steps, wide * (0.28 + (0.4 * i) / steps)));
+      ctx.closePath();
+      ctx.globalAlpha = m.age === 0 ? 1 : m.age === 1 ? 0.78 : 0.5;
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.fillStyle = INKS[w.realms[m.realm].color];
+      ctx.fill();
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  private drawSpots(camera: Camera, scene: Scene, zoom: number, boxes: Box[]): void {
+    const { ctx } = this;
+    const from: Record<Spot['kind'], [number, number]> = {
+      // Zoom at which each appears, and at which its name does.
+      peak: [2.2, 3.2], ruin: [2.6, 4.4], mound: [2.6, 4.4], castle: [2.8, 4], pass: [3, 4.6], mine: [3.2, 99], monastery: [3.6, 5.2], field: [3.4, 4.4], crop: [4, 99], bridge: [5, 99], village: [4.2, 7.2], deserted: [6, 8.5],
+    };
+    const k = Math.min(1.9, 0.62 + zoom * 0.085);
+    for (const spot of this.spotsOf(scene)) {
+      const [shows, names] = from[spot.kind];
+      if (zoom < shows) continue;
+      const [x, y] = camera.toScreen(spot.x, spot.y, this.heightAt(spot.x, spot.y));
+      if (x < -10 || y < -10 || x > camera.width + 10 || y > camera.height + 10) continue;
+      const r = (spot.kind === 'village' || spot.kind === 'deserted' || spot.kind === 'crop' ? 4.2 : 5.4) * k;
+      const box: Box = [x - r, y - r, x + r, y + r];
+      if (hits(box, boxes)) continue;
+      boxes.push(box);
+      this.spots.push({ spot, x, y, r: r + 3 });
+      spotPicture(ctx, spot.kind, x, y, k);
+      if (zoom < names || !spot.name) continue;
+      const grand = spot.kind === 'castle' || spot.kind === 'peak' || spot.kind === 'pass';
+      const size = spot.kind === 'village' || spot.kind === 'deserted' || spot.kind === 'field' ? 10.5 : 11.5;
+      const land = spot.kind === 'peak' || spot.kind === 'pass';
+      const font = land ? `italic 560 ${size + 1}px ${SERIF}` : `${grand ? 560 : 430} semi-condensed ${size}px ${SANS}`;
+      const text = spot.kind === 'peak' && zoom > 5 ? `${spot.name} ${spot.note.split(' ')[0]}` : spot.name;
+      const tw = this.measure(font, text);
+      const spots: [number, number][] = [[x + r + 3, y], [x - r - 3 - tw, y], [x - tw / 2, y + r + 7], [x - tw / 2, y - r - 7]];
+      const place = spots.find(([px, py]) => !hits([px - 1, py - 6, px + tw + 1, py + 6], boxes));
+      if (!place) continue;
+      boxes.push([place[0] - 1, place[1] - 6, place[0] + tw + 1, place[1] + 6]);
+      ctx.font = font;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.strokeStyle = 'rgba(250,251,248,.8)';
+      ctx.lineWidth = 2.6;
+      ctx.lineJoin = 'round';
+      ctx.strokeText(text, ...place);
+      ctx.fillStyle = land ? '#5c3f33' : spot.kind === 'deserted' ? '#6a7b83' : spot.kind === 'field' ? '#7c3b34' : INK;
+      ctx.fillText(text, ...place);
+    }
   }
 
   private drawRoutes(scene: Scene, scale: number, zoom: number): void {
@@ -487,7 +649,19 @@ export class Overlay {
     const limit = Math.round(26 * zoom * zoom + 14);
     const shown = towns.slice(0, limit);
     const k = Math.min(1.5, 0.82 + 0.16 * zoom);
-    for (const t of shown) {
+    const drawn = zoom >= 4;
+    const reach = new Map<number, { half: number; up: number }>();
+    if (drawn) {
+      // Southern towns stand in front of northern ones.
+      for (const t of [...shown].sort((a, b) => a.y - b.y)) {
+        const flag = owners[t.p] >= 0 ? INKS[w.realms[owners[t.p]].color] : '#fff';
+        const size = townPicture(ctx, t.x, t.y, Math.min(2, 0.7 + zoom * 0.075), t.size, t.p * 31 + w.key, t.capital, flag);
+        reach.set(t.p, size);
+        this.marks.push({ p: t.p, x: t.x, y: t.y - size.up * 0.3, r: size.half * 0.8 });
+        boxes.push([t.x - size.half, t.y - size.up, t.x + size.half, t.y + 8]);
+      }
+    }
+    for (const t of drawn ? [] : shown) {
       const r = (t.size > 60000 ? 4.6 : t.size > 25000 ? 3.8 : t.size > 9000 ? 3 : 2.1) * k;
       this.marks.push({ p: t.p, x: t.x, y: t.y, r });
       ctx.lineWidth = 1.2;
@@ -521,8 +695,11 @@ export class Overlay {
       const font = `${t.capital ? 640 : big ? 560 : 480} semi-condensed ${size}px ${SANS}`;
       const text = c.place(t.p, year).text;
       const tw = this.measure(font, text);
-      const off = 8 * k;
-      const spots: [number, number][] = [[t.x + off, t.y], [t.x - off - tw, t.y], [t.x - tw / 2, t.y - off - 4], [t.x - tw / 2, t.y + off + 5]];
+      const off = drawn ? reach.get(t.p)!.half + 3 : 8 * k;
+      const under = drawn ? 14 : off + 5;
+      const over = drawn ? reach.get(t.p)!.up + 7 : off + 4;
+      const spots: [number, number][] = [[t.x + off, t.y], [t.x - off - tw, t.y], [t.x - tw / 2, t.y - over], [t.x - tw / 2, t.y + under]];
+      if (drawn) spots.unshift(spots.pop()!);
       const boxAt = ([x, y]: [number, number]): Box => [x - 1, y - size * 0.56, x + tw + 1, y + size * 0.56];
       const free = spots.find((s) => !hits(boxAt(s), boxes) && !hits(boxAt(s), letters)) ?? (t.capital || t.size > 60000 ? spots.find((s) => !hits(boxAt(s), boxes)) : undefined);
       if (!free) return;
@@ -542,7 +719,7 @@ export class Overlay {
         ctx.strokeStyle = SIGNAL;
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(t.x, t.y, 11, 0, 7);
+        ctx.arc(t.x, t.y, drawn ? reach.get(t.p)!.half + 4 : 11, 0, 7);
         ctx.stroke();
       }
     }

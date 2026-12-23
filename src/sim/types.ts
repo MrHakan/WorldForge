@@ -54,7 +54,7 @@ export interface House {
   seat: number;
 }
 
-export type RoleKind = 'ruler' | 'consort' | 'commander' | 'prophet' | 'scholar' | 'claimant' | 'inventor';
+export type RoleKind = 'ruler' | 'consort' | 'commander' | 'prophet' | 'scholar' | 'claimant' | 'inventor' | 'explorer';
 
 export interface Person {
   id: number;
@@ -218,6 +218,8 @@ export type EventKind =
   | 'people born' | 'place renamed'
   | 'invention' | 'wonder built' | 'wonder lost' | 'book written' | 'treasure made' | 'treasure taken' | 'treasure lost' | 'treasure found'
   | 'plague' | 'plague ends' | 'famine' | 'earthquake' | 'eruption' | 'flood' | 'city rises'
+  | 'castle built' | 'monastery founded' | 'school founded' | 'bridge built' | 'charter' | 'law code' | 'voyage' | 'tournament' | 'pilgrimage' | 'embassy'
+  | 'attempt' | 'scandal' | 'jubilee' | 'comet' | 'feud' | 'trial' | 'bandits' | 'frost fair'
   | 'intervention';
 
 /** One thing that happened. Numeric fields are ids; `causes` are earlier events. */

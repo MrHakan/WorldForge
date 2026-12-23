@@ -1,13 +1,10 @@
 import type { Chronicle } from '../chronicle/chronicle.ts';
-import type { Work } from '../sim/types.ts';
-import { SAMPLE } from '../sim/world.ts';
+import { townLife, wallsOf, wardsFor, type Building } from '../chronicle/town-life.ts';
 import { clamp, cos, hypot, sin } from '../util/dmath.ts';
 import { Rng } from '../util/rng.ts';
 import { area, centre, clip, escape, inset, path, toLine, voronoi, type Point, type Polygon } from './geometry.ts';
 
-/** One unit is about four metres. People per ward, near enough. */
-const WARD = 1050;
-const MOST = 128;
+/** One unit is about four metres. */
 const SPACING = 30;
 const HALF = 640;
 
@@ -211,19 +208,6 @@ function crosses(a: Point, b: Point, line: Point[]): boolean {
   return false;
 }
 
-export const wardsFor = (people: number): number => clamp(Math.round(people / WARD) + 2, 3, MOST);
-
-/** Years in which the town, having outgrown itself, was walled. */
-export function wallsOf(c: Chronicle, p: number, year: number): { year: number; wards: number }[] {
-  const out: { year: number; wards: number }[] = [];
-  const marks = [5000, 22000, 60000];
-  for (let i = 0; i < c.w.citySamples.length && i * SAMPLE <= year && out.length < marks.length; i++) {
-    const at = i * SAMPLE;
-    if (c.w.citySamples[i][p] >= marks[out.length] && c.ownerAt(p, at) >= 0) out.push({ year: at, wards: wardsFor(c.w.citySamples[i][p]) });
-  }
-  return out;
-}
-
 /** The outline of a set of wards, as closed loops. */
 export function outline(shapes: Polygon[]): Point[][] {
   const key = (p: Point) => `${Math.round(p[0] * 20)},${Math.round(p[1] * 20)}`;
@@ -302,9 +286,6 @@ export function drawTown(c: Chronicle, p: number, year: number): TownPlan {
   let reach = 60;
   for (const x of g.wards.slice(0, wardsFor(peak))) reach = Math.max(reach, hypot(x.mid[0], x.mid[1]) + 26);
 
-  const owner = c.ownerAt(p, year);
-  const capital = owner >= 0 && c.capitalAt(w.realms[owner], year) === p;
-  const everCapital = w.realms.some((r) => r.claimantOf < 0 && r.capitals.some((x) => x.is === p && x.from <= year));
   const notes: string[] = [];
 
   // Sackings and earthquakes leave burnt lots that take a generation to fill again.
@@ -315,9 +296,12 @@ export function drawTown(c: Chronicle, p: number, year: number): TownPlan {
     notes.push(e.kind === 'sack' ? `Outlined lots were burnt in the sack of ${e.year}.` : `Outlined lots fell in the earthquake of ${e.year}.`);
   }
 
-  // Which wards are given over to something other than houses.
-  type Civic = { ward: number; label: string; draw: (x: Ward) => string };
+  // Which wards are given over to something other than houses, and which single lots.
+  const life = townLife(c, p, year);
+  type Civic = { ward: number; label: string; room: number; draw: (x: Ward) => string };
   const civic: Civic[] = [];
+  const landmarks: { room: number; lot: Lot }[] = [];
+  const marks: { room: number; at: Point }[] = [];
   const dry = (pt: Point): boolean => !(g.sea.length && toLine(pt, g.shore) < 11) && !(g.river.length > 1 && toLine(pt, g.river) < g.riverWidth / 2 + 11);
   const free = (from: number, to: number, seed: number): number => {
     const rng = new Rng(w.key, 202, p, seed);
@@ -332,47 +316,62 @@ export function drawTown(c: Chronicle, p: number, year: number): TownPlan {
     const [cx, sx] = [cos(turn), sin(turn)];
     return ([[-a, -b], [a, -b], [a, b], [-a, b]] as Point[]).map(([u, v]) => [x + u * cx - v * sx, y + u * sx + v * cx]);
   };
-  const market = 0;
-  civic.push({ ward: market, label: 'Market', draw: (x) => `<path d="${path(inset(x.shape, 1.5))}" class="open"/>${solid(oblong(x.mid, 2.6, 2.6, 0.6))}` });
-  const faith = w.faithLog.at(p, year);
-  const temple = free(1, 3, 1);
-  if (temple >= 0) {
-    const grand = people > 20000;
-    const turn = new Rng(w.key, 203, p).range(0, 3);
-    civic.push({ ward: temple, label: w.faiths[faith].kind === 'folk' ? 'Old shrine' : 'Temple', draw: (x) => {
-      const s = grand ? 1 : 0.65;
-      return `<path d="${path(inset(x.shape, 1.5))}" class="open"/>${solid(oblong(x.mid, 9.5 * s, 3.6 * s, turn))}${solid(oblong(x.mid, 3.6 * s, 6.6 * s, turn))}`;
-    } });
-    const shape = (id: number) => w.faithLog.spans(p).filter(([y]) => y <= year && y > 0).pop()?.[0] ?? id;
-    if (shape(0) > 0 && w.faiths[faith].kind !== 'folk') notes.push(`The temple has belonged to ${c.faith(faith).text} since ${shape(0)}.`);
-  }
-  if (everCapital && n > 5) {
-    const k = free(3, 6, 2);
-    if (k >= 0) civic.push({ ward: k, label: capital ? 'Palace' : 'Old palace', draw: (x) => {
+  const open = (x: Ward, by = 1.5) => `<path d="${path(inset(x.shape, by))}" class="open"/>`;
+  const drawings: Record<string, (b: Building) => { ward: number; draw: (x: Ward) => string }> = {
+    market: () => ({ ward: 0, draw: (x) => `${open(x)}${solid(oblong(x.mid, 2.6, 2.6, 0.6))}` }),
+    temple: () => {
+      const s = people > 20000 ? 1 : 0.65;
+      const turn = new Rng(w.key, 203, p).range(0, 3);
+      return { ward: free(1, 3, 1), draw: (x) => `${open(x)}${solid(oblong(x.mid, 9.5 * s, 3.6 * s, turn))}${solid(oblong(x.mid, 3.6 * s, 6.6 * s, turn))}` };
+    },
+    palace: () => ({ ward: n > 5 ? free(3, 6, 2) : -1, draw: (x) => {
       const court = inset(x.shape, 3.2);
-      const inner = inset(court, 3.6);
-      return `<path d="${path(inset(x.shape, 1.2))}" class="open"/><path d="${path(court)}${path([...inner].reverse())}" fill="${INK}" fill-rule="evenodd"/>`;
-    } });
-  }
-  const wonders: Work[] = w.works.filter((x) => x.kind === 'wonder' && x.province === p && x.made <= year);
-  wonders.slice(-6).forEach((x) => {
-    const k = free(2, 16, 10 + (x.key % 97));
-    if (k < 0) return;
-    const gone = x.lost >= 0 && x.lost <= year;
-    const name = c.aliases.get(c.keyOf({ kind: 'work', id: x.id })) ?? x.form;
-    civic.push({ ward: k, label: gone ? `Ruins of the ${name}` : name, draw: (ward) => {
-      const [cx, cy] = ward.mid;
-      const turn = new Rng(x.key, 1).range(0, 3);
-      const body = /Garden/.test(x.form) ? `<circle cx="${cx}" cy="${cy}" r="9.500" class="green"/><circle cx="${cx}" cy="${cy}" r="4.500" fill="${INK}"/>`
-        : /Tower|Lighthouse|Colossus|Observatory/.test(x.form) ? `<circle cx="${cx}" cy="${cy}" r="8" class="open"/><circle cx="${cx}" cy="${cy}" r="5" fill="${INK}"/>`
-        : `${solid(oblong([cx, cy], 11, 4.2, turn))}${solid(oblong([cx, cy], 4.6, 8.6, turn))}`;
-      return `<path d="${path(inset(ward.shape, 1.5))}" class="open"/><g${gone ? ' class="ruined"' : ''}>${body}</g>`;
-    } });
+      return `${open(x, 1.2)}<path d="${path(court)}${path([...inset(court, 3.6)].reverse())}" fill="${INK}" fill-rule="evenodd"/>`;
+    } }),
+    wonder: (b) => {
+      const x = w.works[b.work!];
+      const gone = x.lost >= 0 && x.lost <= year;
+      return { ward: free(2, 16, 10 + (x.key % 97)), draw: (ward) => {
+        const [cx, cy] = ward.mid;
+        const turn = new Rng(x.key, 1).range(0, 3);
+        const body = /Garden/.test(x.form) ? `<circle cx="${cx}" cy="${cy}" r="9.500" class="green"/><circle cx="${cx}" cy="${cy}" r="4.500" fill="${INK}"/>`
+          : /Tower|Lighthouse|Colossus|Observatory/.test(x.form) ? `<circle cx="${cx}" cy="${cy}" r="8" class="open"/><circle cx="${cx}" cy="${cy}" r="5" fill="${INK}"/>`
+          : `${solid(oblong([cx, cy], 11, 4.2, turn))}${solid(oblong([cx, cy], 4.6, 8.6, turn))}`;
+        return `${open(ward)}<g${gone ? ' class="ruined"' : ''}>${body}</g>`;
+      } };
+    },
+  };
+  const size = reach * 0.04;
+  const spread = size * 1.45;
+  life.buildings.forEach((b, room) => {
+    const make = drawings[b.where];
+    if (make) {
+      const { ward, draw } = make(b);
+      if (ward < 0) return;
+      civic.push({ ward, room, draw, label: b.label ?? '' });
+      marks.push({ room, at: g.wards[ward].mid });
+    }
+  });
+  // Everything smaller takes over a single good plot, where its mark can be read.
+  life.buildings.forEach((b, room) => {
+    if (drawings[b.where]) return;
+    const rng = new Rng(b.key, 206);
+    const from = b.where === 'centre' ? 1 : b.where === 'mid' ? 2 : Math.floor(n * 0.5);
+    const to = b.where === 'centre' ? Math.min(8, n - 1) : b.where === 'mid' ? Math.max(4, Math.floor(n * 0.7)) : n - 1;
+    const wards = b.where === 'quay' && g.sea.length ? built.map((_, i) => i).sort((i, j) => toLine(built[i].mid, g.shore) + i * 0.4 - toLine(built[j].mid, g.shore) - j * 0.4).slice(0, 5) : Array.from({ length: 14 }, () => rng.int(Math.min(from, n - 1), Math.min(to, n - 1)));
+    for (const slack of [1, 0.55]) for (const k of wards) {
+      if (civic.some((x) => x.ward === k)) continue;
+      const lots = built[k].lots.filter((l) => l.rank < 0.8 && !landmarks.some((x) => x.lot === l)).sort((x, y) => area(y.shape) - area(x.shape)).slice(0, 5);
+      const lot = lots.find((l) => marks.every((m) => hypot(m.at[0] - centre(l.shape)[0], m.at[1] - centre(l.shape)[1]) > spread * slack));
+      if (!lot) continue;
+      landmarks.push({ room, lot });
+      marks.push({ room, at: centre(lot.shape) });
+      return;
+    }
   });
 
   // Lettering keeps clear of itself. What matters most is set first.
-  const size = reach * 0.04;
-  const boxes: [number, number, number, number][] = [];
+  const boxes: [number, number, number, number][] = marks.map(({ at: [x, y] }) => [x - size * 0.6, y - size * 0.6, x + size * 0.6, y + size * 0.6]);
   const labels: string[] = [];
   const letter = ([x, y]: Point, words: string, cls: string, must = false) => {
     const wide = words.length * size * 0.29 + 2;
@@ -385,7 +384,7 @@ export function drawTown(c: Chronicle, p: number, year: number): TownPlan {
     }
     if (must) labels.push(text([x, y], words, cls));
   };
-  for (const x of civic) letter([g.wards[x.ward].mid[0], g.wards[x.ward].mid[1] + 11 + size * 0.8], x.label, 'civic-name', x.label === 'Market');
+  for (const x of civic) if (x.label) letter([g.wards[x.ward].mid[0], g.wards[x.ward].mid[1] + size * 1.5], x.label, 'civic-name', x.label === 'Market');
 
   // --- Paint, from the ground up.
   const out: string[] = [];
@@ -471,13 +470,15 @@ export function drawTown(c: Chronicle, p: number, year: number): TownPlan {
     // The middle is packed; the edge is still half orchard.
     const full = clamp(1.12 - 0.72 * ((i + 1) / n) * ((i + 1) / n), 0.3, 1);
     for (const lot of x.lots) {
+      if (landmarks.some((k) => k.lot === lot)) continue;
       if (lot.rank > full) gardens += lot.luck < 0.4 ? path(lot.shape) : '';
       else if (lot.luck < harm) burnt += path(lot.shape);
       else houses += path(lot.shape);
     }
   });
   out.push(`<path d="${gardens}" class="green"/><path d="${houses}" class="house"/><path d="${burnt}" class="burnt"/>`);
-  for (const x of civic) out.push(x.draw(g.wards[x.ward]));
+  for (const x of civic) out.push(`<g data-room="${x.room}">${x.draw(g.wards[x.ward])}</g>`);
+  for (const x of landmarks) out.push(`<path d="${path(x.lot.shape)}" class="landmark" data-room="${x.room}"/>`);
 
   // Bridges, where a road out of town meets the river.
   if (g.river.length > 1) {
@@ -498,7 +499,58 @@ export function drawTown(c: Chronicle, p: number, year: number): TownPlan {
       letter(shift(k.mid, g, 40 + size), 'Harbour', 'water-name');
     }
   }
-  return { svg: `${out.join('')}<g font-size="${Math.round(size * 10) / 10}">${labels.join('')}</g>`, reach, notes };
+
+  // Quarters are lettered over the middle of the ground they have come to cover.
+  const seeds: number[] = [];
+  g.wards.forEach((x, i) => {
+    if (seeds.length < 10 && seeds.every((k) => hypot(g.wards[k].mid[0] - x.mid[0], g.wards[k].mid[1] - x.mid[1]) > 54)) seeds.push(i);
+  });
+  const quarters = life.quarters.map(() => [] as Point[]);
+  for (const x of built) {
+    let best = 0;
+    seeds.slice(0, quarters.length).forEach((k, i) => {
+      if (hypot(g.wards[k].mid[0] - x.mid[0], g.wards[k].mid[1] - x.mid[1]) < hypot(g.wards[seeds[best]].mid[0] - x.mid[0], g.wards[seeds[best]].mid[1] - x.mid[1])) best = i;
+    });
+    quarters[best].push(x.mid);
+  }
+  quarters.forEach((area, i) => {
+    if (area.length < 3) return;
+    const mid: Point = [area.reduce((s, m) => s + m[0], 0) / area.length, area.reduce((s, m) => s + m[1], 0) / area.length];
+    letter(mid, life.quarters[i].name.toUpperCase(), 'quarter-name');
+  });
+
+  // Roads and lanes carry their names where there is room; they can be read from close by.
+  const f = (v: number) => Math.round(v * 10) / 10;
+  const along = (a: Point, b: Point, words: string, cls: string, px: number) => {
+    // Turned to run with the street, and never upside down.
+    const long = hypot(b[0] - a[0], b[1] - a[1]) * (b[0] < a[0] ? -1 : 1);
+    const [ux, uy] = [Math.round(((b[0] - a[0]) / long) * 1000) / 1000, Math.round(((b[1] - a[1]) / long) * 1000) / 1000];
+    return `<text transform="matrix(${ux} ${uy} ${-uy} ${ux} ${f((a[0] + b[0]) / 2)} ${f((a[1] + b[1]) / 2)})" y="${f(px * 0.34)}" font-size="${px}" class="${cls}">${escape(words)}</text>`;
+  };
+  const small: string[] = [];
+  for (const r of g.roads) {
+    const words = `${c.place(r.to, year).text} Road`;
+    const k = r.line.findIndex((pt) => hypot(pt[0], pt[1]) > Math.max(34, edge * 0.55));
+    if (k > 1 && k < r.line.length - 2) small.push(along(r.line[k - 1], r.line[k + 1], words, 'lane-name', 3.4));
+  }
+  const edges: { a: Point; b: Point; long: number }[] = [];
+  built.forEach((x) => x.shape.forEach((a, i) => {
+    const b = x.shape[(i + 1) % x.shape.length];
+    const long = hypot(b[0] - a[0], b[1] - a[1]);
+    const mid: Point = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    if (long > 14 && a[0] < b[0] && dry(mid) && g.roads.every((r) => toLine(mid, r.line) > 9)) edges.push({ a, b, long });
+  }));
+  const taken: Point[] = marks.map((m) => m.at);
+  for (const lane of life.lanes) {
+    const need = lane.name.length * 1.05 + 1;
+    const spot = edges.find(({ a, b, long }) => long > need && taken.every((t) => hypot(t[0] - (a[0] + b[0]) / 2, t[1] - (a[1] + b[1]) / 2) > 13));
+    if (!spot) continue;
+    taken.push([(spot.a[0] + spot.b[0]) / 2, (spot.a[1] + spot.b[1]) / 2]);
+    small.push(along(spot.a, spot.b, lane.name, 'lane-name', 2.1));
+  }
+  const r = size * 0.56;
+  const pins = marks.map(({ room, at: [x, y] }) => `<g class="mark" data-room="${room}"><circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}" fill="#fff" stroke="${INK}" stroke-width="${f(r * 0.14)}"/><text x="${f(x)}" y="${f(y + r * 0.42)}" style="font-size:${f(r * 1.2)}px">${room + 1}</text></g>`);
+  return { svg: `${out.join('')}<g>${small.join('')}</g><g font-size="${f(size)}">${labels.join('')}</g>${pins.join('')}`, reach, notes };
 }
 
 /** Move a point out to sea. */

@@ -171,7 +171,7 @@ export function questFor(c: Chronicle, key: string, year: number): Quest | null 
   const trouble = roadTrouble(c, route, year, rng);
   const manner = asker ? (MANNER[asker.temper] ?? PLAIN) : PLAIN;
   const role = asker?.roles.find((x) => x.from <= year && (x.to < 0 || x.to > year));
-  const office = asker && role ? { ruler: 'who rules it', consort: 'who is married to the throne', commander: 'who commands its army', prophet: 'who has followers there', scholar: 'who writes for the court', claimant: 'who wants the throne', inventor: 'who makes things for the court' }[role.kind] : '';
+  const office = asker && role ? { ruler: 'who rules it', consort: 'who is married to the throne', commander: 'who commands its army', prophet: 'who has followers there', scholar: 'who writes for the court', claimant: 'who wants the throne', inventor: 'who makes things for the court', explorer: 'who has seen the far coast' }[role.kind] : '';
   const who: Rich = asker ? tell`${c.person(asker.id, true)} of ${s.realm ? c.land(s.realm.id) : c.place(home, year)}, ${office || 'who has the ear of the court'}` : [rng.pick(['An innkeeper', 'A notary', 'A ferryman', 'A widow with three shops', 'A schoolteacher', 'A retired sergeant']), ' in ', c.place(home, year)];
   const land = s.realm ?? (c.ownerAt(goal, year) >= 0 ? w.realms[c.ownerAt(goal, year)] : undefined);
   const goods = w.land[home].resource;

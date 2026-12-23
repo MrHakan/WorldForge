@@ -2,6 +2,30 @@
 
 Release notes for versions before 6.0 are on the [releases page](https://github.com/MrHakan/WorldForge/releases).
 
+## 6.1.0: Closer
+
+Lean in anywhere and there is more to find. Every world made with 6.0 keeps its borders, rulers, wars and names, and a test holds it to that. Only the record of what happened has grown.
+
+**The map**
+
+- Zooming in brings out villages and their fields, deserted hamlets, castles, monasteries, bridges, mines, passes, named summits, ruins and old battlefields. Villages multiply and empty with the population. Point at anything to learn what it is; click a castle, ruin or battlefield to open its page.
+- Towns up close are drawn as towns, walled or not, with a flag over each capital.
+- Recent campaigns are drawn as arrows in the attacker's colour. An arrow that stops short is an attack that failed.
+- Conifers in cold country, dunes in the desert, lone trees on the grass, a scale bar and a compass rose.
+
+**Towns**
+
+- A town's plan now comes with its life: numbered buildings, quarters, named streets, inns, guilds, what the market sells and where it comes from, who lives there, what they are saying, and the town's own history. All of it follows from what happened there.
+- Zoom in on the plan to read the street names.
+
+**People and history**
+
+- Everyone has a portrait. Children take after their parents, and faces age with the year being viewed.
+- Family trees, drawn and clickable, for any person or house.
+- Life stories in full: birth, childhood, marriage, reign or trade, death, and what became of the family.
+- Wars are told year by year. Each battle has an account of the day and a plan of the field.
+- Eighteen new kinds of event, among them castles, charters, schools, voyages, embassies, trials, scandals, tournaments and one punctual comet.
+
 ## 6.0.0: The atlas
 
 WorldForge has been rebuilt from nothing. No code from 5.x remains.
