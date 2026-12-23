@@ -43,7 +43,7 @@ export function searchBox(app: App): { el: HTMLElement; focus(): void } {
       const role = ruler ?? p.roles[0];
       if (!role) continue;
       const where = role.realm >= 0 ? ` of ${c.realmName(w.realms[role.realm])}` : '';
-      add({ kind: 'person', id: p.id }, `${{ ruler: 'Ruler', consort: 'Consort', commander: 'General', prophet: 'Prophet', scholar: 'Writer', claimant: 'Claimant', inventor: 'Maker' }[role.kind]}${where}, ${Math.max(0, p.born)}–${p.died >= 0 ? p.died : ''}`, ruler ? 30 : 10);
+      add({ kind: 'person', id: p.id }, `${{ ruler: 'Ruler', consort: 'Consort', commander: 'General', prophet: 'Prophet', scholar: 'Writer', claimant: 'Claimant', inventor: 'Maker', explorer: 'Explorer' }[role.kind]}${where}, ${Math.max(0, p.born)}–${p.died >= 0 ? p.died : ''}`, ruler ? 30 : 10);
     }
     for (const x of w.houses) add({ kind: 'house', id: x.id }, `House, since ${x.founded}`, 14);
     for (const x of w.cultures) add({ kind: 'culture', id: x.id }, 'People', 45);

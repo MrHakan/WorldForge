@@ -1,6 +1,7 @@
 import { runCultures, runFaiths } from './belief.ts';
 import { applyChanges } from './changes.ts';
 import { growPopulation, runNature, runTrade } from './land.ts';
+import { runLife } from './life.ts';
 import { runCrafts, runWorks } from './making.ts';
 import { runFamilies } from './people.ts';
 import { expandRealms, formRealms, governRealms, tidyBorders } from './realms.ts';
@@ -34,6 +35,7 @@ export function step(w: World): void {
   runCultures(w);
   runCrafts(w);
   runWorks(w);
+  runLife(w);
   if (w.year % SAMPLE === 0) sample(w);
 }
 

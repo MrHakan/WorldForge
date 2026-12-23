@@ -129,10 +129,39 @@ void main() {
       if (pick > woods * 0.85) continue;
       vec2 d = g - k - 0.25 - 0.5 * vec2(hash(k + 91.0), hash(k + 17.0));
       float size = 0.34 + 0.2 * hash(k + 33.0);
-      float q = length(d) / size;
+      // Conifers in cold country are narrow and pointed; broadleaf crowns are round.
+      float pine = smoothstep(9.0, 5.0, t);
+      vec2 e2 = vec2(d.x * mix(1.0, 1.7, pine), d.y * mix(1.0, 0.85, pine));
+      float q = mix(length(e2), abs(e2.x) * 1.15 + abs(e2.y + 0.1 * pine) * 0.85, pine) / size;
       if (q < 1.0) { crown = 1.0; lit = -dot(d / size, vec2(0.6, 0.7)); }
     }
     land = mix(land, mix(land * vec3(0.55, 0.68, 0.55), land * vec3(0.86, 0.95, 0.76), smoothstep(-0.7, 0.8, lit)), crown * close * 0.75);
+  }
+
+  if (close > 0.0) {
+    // Dunes in the driest country, crests lit from the same side as the hills.
+    float sand = smoothstep(330.0, 140.0, r) * smoothstep(12.0, 18.0, t) * (1.0 - smoothstep(0.22, 0.34, h));
+    if (sand > 0.01) {
+      vec2 q = vCell * 1.5 + 0.9 * vec2(noise(vCell * 0.8), noise(vCell * 0.8 + 50.0));
+      float wave = fract(q.x * 0.55 + q.y * 0.9);
+      land *= 1.0 + close * sand * (0.10 * smoothstep(0.0, 0.5, wave) - 0.17 * smoothstep(0.55, 0.95, wave));
+    }
+    // Lone trees on open grass.
+    float grass = smoothstep(330.0, 460.0, r) * (1.0 - smoothstep(620.0, 760.0, r)) * smoothstep(4.0, 9.0, t) * (1.0 - smoothstep(0.24, 0.32, h));
+    if (grass > 0.02) {
+      vec2 g = vCell * 1.3, id = floor(g);
+      if (hash(id * 5.0 + 9.0) < 0.36 * grass) {
+        vec2 d = g - id - 0.25 - 0.5 * vec2(hash(id + 21.0), hash(id + 77.0));
+        float q = length(d) / 0.17;
+        land = mix(land, mix(vec3(0.36, 0.49, 0.29), vec3(0.58, 0.70, 0.40), smoothstep(-0.6, 0.7, -dot(d / 0.17, vec2(0.6, 0.7)))), (1.0 - smoothstep(0.85, 1.0, q)) * close * 0.8);
+      }
+    }
+    // Bare rock shows its grain on the high ground.
+    float rock = smoothstep(0.36, 0.55, h) * (1.0 - smoothstep(-2.0, -9.0, t));
+    if (rock > 0.01) {
+      float grain = noise(vec2(vCell.x * 3.2 + vCell.y * 1.4, vCell.y * 7.5 - vCell.x * 2.0));
+      land *= 1.0 + 0.13 * close * rock * grain;
+    }
   }
 
   // --- Which province and which group is this? Vote among the nearest 16 cells for smooth borders.

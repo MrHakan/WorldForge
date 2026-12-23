@@ -77,6 +77,8 @@ export class World {
   /** Standing general of each realm. */
   readonly generals = new Map<number, number>();
   readonly invented: number[] = [];
+  /** Things that happen once in a place or a life, kept by the smaller chronicle. */
+  readonly marked = new Set<string>();
   readonly droughts: { x: number; y: number; r: number; until: number; depth: number }[] = [];
 
   constructor(geo: Geography, changes: Change[] = []) {
@@ -339,7 +341,7 @@ export class World {
   }
 
   /** Words that fit a province, used to build its name. */
-  private describe(q: Province): { traits: Concept[]; kinds: Concept[] } {
+  describe(q: Province): { traits: Concept[]; kinds: Concept[] } {
     const traits: Concept[] = ['old', 'white', 'red', 'black', 'high', 'long', 'king', 'god'];
     const kinds: Concept[] = ['town', 'fort', 'field', 'hearth'];
     const add = (when: boolean, t: Concept[], k: Concept[]) => {

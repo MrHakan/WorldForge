@@ -1,7 +1,9 @@
 import { Chronicle } from '../chronicle/chronicle.ts';
 import type { Lens } from '../map/lenses.ts';
 import type { Change, Ref } from '../sim/types.ts';
+import { battleOf } from '../chronicle/battles.ts';
 import { depthOf } from '../chronicle/sites.ts';
+import { drawTree, rootOf } from '../plans/tree.ts';
 import { createWorld, step } from '../sim/step.ts';
 import type { World } from '../sim/world.ts';
 import type { Stage } from '../world/generate.ts';
@@ -31,7 +33,7 @@ export interface SaveFile {
 export type Tab = 'now' | 'chronicle' | 'threads' | 'index';
 export type Page = { kind: 'home'; tab: Tab } | { kind: 'ref'; ref: Ref } | { kind: 'compare' } | { kind: 'quest'; key: string; year: number };
 /** A plan laid over the map. */
-export type PlateOf = { kind: 'town'; province: number } | { kind: 'site'; site: number; level: number; depth: number };
+export type PlateOf = { kind: 'town'; province: number } | { kind: 'site'; site: number; level: number; depth: number } | { kind: 'battle'; event: number } | { kind: 'tree'; root: number; focus: number };
 export type Part = 'plate' | 'world' | 'year' | 'page' | 'lens' | 'names' | 'run';
 
 export const DEFAULTS: WorldOptions = { seed: 'EMBER', shape: 'continent', size: 'medium', climate: 'temperate' };
@@ -280,14 +282,20 @@ export class App {
     this.settle();
     this.touch('page');
   }
-  /** A ruin's page shows its plan. Any other plan stays only while its own page is open. */
+  /** A ruin's page shows its plan, and so does a battle's. Any other plan stays only while its own page is open. */
   private settle(): void {
     const { page, plate } = this;
     const ref = page.kind === 'ref' ? page.ref : null;
+    const c = this.chronicle!;
     if (ref?.kind === 'site') {
-      if (this.chronicle!.sites[ref.id].year > this.year) this.setPlate(null);
+      if (c.sites[ref.id].year > this.year) this.setPlate(null);
       else this.setPlate(plate?.kind === 'site' && plate.site === ref.id ? { ...plate } : { kind: 'site', site: ref.id, level: 0, depth: 1 });
-    } else if (plate && !(plate.kind === 'town' && ref?.kind === 'province' && ref.id === plate.province)) this.setPlate(null);
+    } else if (plate?.kind === 'tree' && ref?.kind === 'person') {
+      // Walking through a family keeps the same tree up for as long as it shows them.
+      const shown = drawTree(c, plate.root, plate.focus, this.year).people.has(ref.id);
+      this.setPlate({ kind: 'tree', root: shown ? plate.root : rootOf(c, ref.id), focus: ref.id });
+    } else if (plate?.kind === 'battle' && ref?.kind === 'event' && battleOf(c, c.w.events[ref.id])) this.setPlate({ kind: 'battle', event: ref.id });
+    else if (plate && !(plate.kind === 'town' && ref?.kind === 'province' && ref.id === plate.province)) this.setPlate(null);
   }
   setPlate(plate: PlateOf | null): void {
     if (plate?.kind === 'site') plate.depth = depthOf(this.chronicle!, this.chronicle!.sites[plate.site], this.year);

@@ -1,3 +1,4 @@
+import { cos, sin } from '../util/dmath.ts';
 import { mix, Rng } from '../util/rng.ts';
 import type { FaithKind, House, Realm, Trait } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
@@ -16,7 +17,7 @@ const star = (points: number, inner: number): string => {
   for (let i = 0; i < points * 2; i++) {
     const r = i % 2 ? inner : 46;
     const a = (Math.PI * i) / points - Math.PI / 2;
-    out.push(`${(50 + r * Math.cos(a)).toFixed(1)},${(50 + r * Math.sin(a)).toFixed(1)}`);
+    out.push(`${(50 + r * cos(a)).toFixed(1)},${(50 + r * sin(a)).toFixed(1)}`);
   }
   return `M${out.join('L')}Z`;
 };

@@ -1,7 +1,11 @@
 import type { Chronicle, Rich } from '../chronicle/chronicle.ts';
 import { roman, tell } from '../chronicle/chronicle.ts';
 import { faithSign, houseArms, realmArms, shield } from '../chronicle/heraldry.ts';
-import { count, describe, number, provinces, sentence, subject } from '../chronicle/prose.ts';
+import { count, describe, number, provinces, sentence, subject, withArticle } from '../chronicle/prose.ts';
+import { accountOf, battleOf, chaptersOf } from '../chronicle/battles.ts';
+import { lifeOf } from '../chronicle/lives.ts';
+import { townLife } from '../chronicle/town-life.ts';
+import { portrait } from '../plans/portrait.ts';
 import type { Concept } from '../lang/language.ts';
 import { CELL_KM2 } from '../map/lenses.ts';
 import { CRAFTS, has } from '../sim/crafts.ts';
@@ -185,7 +189,7 @@ export function refPage(app: App, ref: Ref, links: Links): Content {
     case 'house': return housePage(app, c, ref.id);
     case 'culture': return culturePage(app, c, ref.id);
     case 'faith': return faithPage(app, c, ref.id);
-    case 'war': return warPage(app, c, ref.id);
+    case 'war': return warPage(app, c, ref.id, links);
     case 'work': return workPage(app, c, ref.id);
     case 'plague': return plaguePage(app, c, ref.id);
     case 'site': return sitePage(app, c, c.sites[ref.id]);
@@ -239,6 +243,7 @@ function realmPage(app: App, c: Chronicle, r: Realm): Content {
     ),
     areaChart(r.popSamples, { label: 'People', start: r.since * SAMPLE, step: SAMPLE, color: INKS[r.color], year, format: people, onPick: (y) => app.setYear(y) }),
     here && whatIf(app, c, { realm: r }),
+    r.claimantOf < 0 && h('div', { class: 'faces' }, r.reigns.filter((x) => x.from <= year).slice(-5).map((x) => h('figure', null, face(app, c, x.person, Math.min(year, x.to < 0 ? year : x.to), 56), h('figcaption', null, String(x.from))))),
     r.claimantOf < 0 && section('Rulers', reignList(app, c, r, year)),
     events.length > 0 && section('History', more(events.reverse(), 14, (part) => annals(app, part), (n) => `Earlier (${n} more)`)),
     section('Arms', h('p', { class: 'blazon' }, `${arms.blazon}.`)),
@@ -260,7 +265,33 @@ export function list(items: Rich[]): Rich {
   return items.flatMap((x, i): Rich => (i === 0 ? x : [i === items.length - 1 ? ' and ' : ', ', ...x]));
 }
 
+/** Life in a town, read beside its plan. */
+function townPage(app: App, c: Chronicle, p: number): Content {
+  const { year } = app;
+  const life = townLife(c, p, year);
+  const owner = c.ownerAt(p, year);
+  const size = c.cityAt(p, year);
+  return [
+    head(c.place(p, year).text, owner < 0 ? tell`${citySize(size)} beyond any crown, in ${year}` : tell`${citySize(size)} in ${c.land(owner)}, in ${year}`, app),
+    ...life.story.map((x, i) => h('p', { class: i ? 'prose' : 'lede' }, rich(app, x))),
+    section('Being said in the street', ...life.talk.map((x) => h('p', { class: 'prose' }, rich(app, x)))),
+    section('On the plan', h('ol', { class: 'rooms' }, life.buildings.map((b, i) =>
+      h('li', { id: `room-${i}`, onmouseenter: () => app.onRoom(i), onmouseleave: () => app.onRoom(-1) }, h('b', null, i + 1), h('p', null, h('strong', null, `${b.name}. `), rich(app, b.text))))), app.planNotes.length > 0 && h('p', { class: 'hint' }, app.planNotes.join(' '))),
+    section('Who lives here', h('ul', { class: 'folk' }, life.folk.map((f) => h('li', null, f.person >= 0 && face(app, c, f.person, year, 44), h('p', null, h('strong', null, rich(app, f.name), `, ${f.role.charAt(0).toLowerCase()}${f.role.slice(1)}. `), rich(app, f.text)))))),
+    section('In the market', h('table', { class: 'market' }, h('tbody', null, life.market.map((g) => h('tr', null, h('th', { scope: 'row' }, g.name), h('td', null, rich(app, g.from), g.note && h('small', null, g.note)), h('td', { class: g.price }, g.price)))))),
+    life.guilds.length > 0 && section('Guilds', h('ul', { class: 'folk' }, life.guilds.map((g) => h('li', null, h('p', null, h('strong', null, `${g.name}. `), rich(app, g.text)))))),
+    section('Quarters', h('ul', { class: 'folk' }, life.quarters.map((x) => h('li', null, h('p', null, h('strong', null, `${x.name}. `), rich(app, x.text)))))),
+    section('Streets', h('ul', { class: 'folk' }, life.lanes.map((x) => h('li', null, h('p', null, h('strong', null, `${x.name}. `), rich(app, x.text)))))),
+  ];
+}
+
+/** A small likeness that leads to the person's page. */
+function face(app: App, c: Chronicle, id: number, year: number, size: number): HTMLElement {
+  return h('button', { class: 'face', 'aria-label': c.person(id).text, onclick: () => app.look({ kind: 'person', id }) }, svg(portrait(c, id, year, size)));
+}
+
 function provincePage(app: App, c: Chronicle, p: number): Content {
+  if (app.plate?.kind === 'town') return townPage(app, c, p);
   const { w } = c;
   const { year } = app;
   const q = w.land[p];
@@ -291,7 +322,6 @@ function provincePage(app: App, c: Chronicle, p: number): Content {
       ['Tongue', rich(app, tell`${c.culture(w.cultureLog.at(p, year))}`)],
       ['Faith', rich(app, tell`${c.faith(w.faithLog.at(p, year))}`)],
     ),
-    app.plate?.kind === 'town' && app.planNotes.length > 0 && section('On the plan', h('p', { class: 'prose' }, app.planNotes.join(' '))),
     areaChart(series, { label: 'City', start: 0, step: SAMPLE, color: owner >= 0 ? INKS[w.realms[owner].color] : '#b9cbd2', year, format: people, onPick: (y) => app.setYear(y) }),
     whatIf(app, c, { province: p }),
     section('Who has held it', h('div', { class: 'spans', role: 'img', 'aria-label': 'Rulers of this place over time' }, spans.map(([from, o], i) => {
@@ -323,12 +353,18 @@ function personPage(app: App, c: Chronicle, p: Person): Content {
       case 'prophet': return tell`Prophet, ${until}`;
       case 'scholar': return tell`Writer at the court of ${where}`;
       case 'inventor': return tell`Maker, of ${where}`;
+      case 'explorer': return tell`Captain and explorer, of ${where}`;
       case 'claimant': return tell`Claimant to ${where}, ${until}`;
     }
   });
   const relation = (title: string, ids: number[]) => (ids.length ? ([title, rich(app, list(ids.map((i) => tell`${c.person(i, true)} (${Math.max(0, w.people[i].born)}–${w.people[i].died >= 0 && w.people[i].died <= year ? w.people[i].died : ''})`)))] as [string, Node[]]) : null);
   const parents = [p.father, p.mother].filter((i) => i >= 0);
   const siblings = parents.length ? w.people[parents[0]].children.filter((i) => i !== p.id && w.people[i].born <= year) : [];
+  const kin = [
+    ...parents.map((id) => ({ id, as: w.people[id].female ? 'Mother' : 'Father' })),
+    ...p.spouses.map((id) => ({ id, as: w.people[id].female ? 'Wife' : 'Husband' })),
+    ...p.children.map((id) => ({ id, as: w.people[id].female ? 'Daughter' : 'Son' })),
+  ].filter((k) => w.people[k.id].born <= year).slice(0, 10);
   // Their temper already names the strongest gift or lack, so list only the others.
   const named: Record<string, string> = { warlike: 'war', timid: 'war', shrewd: 'ruling', careless: 'ruling', beloved: 'winning hearts', cold: 'winning hearts' };
   const talents = ([['war', p.war], ['ruling', p.rule], ['winning hearts', p.charm]] as const).filter(([k]) => named[p.temper] !== k);
@@ -337,12 +373,13 @@ function personPage(app: App, c: Chronicle, p: Person): Content {
   const nature = `${upper(p.temper)} by nature${gifts.length ? `, with a gift for ${gifts.join(' and ')}` : ''}${lacks.length ? `${gifts.length ? ' but' : ', with'} no talent for ${lacks.join(' or ')}` : ''}.`;
   const events = c.eventsOf({ kind: 'person', id: p.id }).filter((e) => e.year <= year && e.kind !== 'ruler crowned');
   return [
-    head(name.text, `${born}–${dead ? p.died : ''}`, app, p.house >= 0 ? svg(shield(houseArms(w, w.houses[p.house]), 44)) : undefined),
-    year < p.born ? elsewhen(app, born, -1, `${name.text} was not born yet in year ${year}.`, '') : h('p', { class: 'prose' }, dead ? `${they} ${p.death ?? 'died'}, aged ${age}. ` : `${they} is ${age} years old. `, nature),
+    head(name.text, `${born}–${dead ? p.died : ''}`, app, year >= p.born ? svg(portrait(c, p.id, year, 84)) : undefined),
+    year < p.born ? elsewhen(app, born, -1, `${name.text} was not born yet in year ${year}.`, '') : h('p', { class: 'prose' }, dead ? `${they} died aged ${age}. ` : `${they} is ${age} years old. `, nature),
     p.conqueror && year >= p.born + 16 && h('p', { class: 'prose' }, 'One of the few born with the will and the talent to overturn the world.'),
-    roles.length > 0 && section('Life', h('ul', { class: 'lines loose' }, roles.map((r) => h('li', null, h('span', { class: 'free' }, rich(app, r)))))),
+    roles.length > 0 && h('ul', { class: 'lines loose' }, roles.map((r) => h('li', null, h('span', { class: 'free' }, rich(app, r))))),
+    year >= p.born && section('Life', ...lifeOf(c, p.id, year).map((x) => h('p', { class: 'prose' }, rich(app, x)))),
     h('div', { class: 'kin' }, facts(
-      p.house >= 0 ? ['House', rich(app, tell`${c.house(p.house)}`)] : null,
+      p.house >= 0 ? ['House', [svg(shield(houseArms(w, w.houses[p.house]), 18), 'inline'), ' ', ...rich(app, tell`${c.house(p.house)}`)]] : null,
       ['People', rich(app, tell`${c.culture(p.culture)}`)],
       ['Faith', rich(app, tell`${c.faith(p.faith)}`)],
       relation('Parents', parents),
@@ -350,6 +387,7 @@ function personPage(app: App, c: Chronicle, p: Person): Content {
       relation('Children', p.children.filter((i) => w.people[i].born <= year)),
       relation('Siblings', siblings),
     )),
+    kin.length > 0 && h('div', { class: 'faces' }, kin.map((k) => h('figure', null, face(app, c, k.id, year, 56), h('figcaption', null, k.as)))),
     events.length > 0 && section('Deeds', more(events, 16, (part) => annals(app, part), (n) => `Later (${n} more)`)),
   ];
 }
@@ -429,20 +467,31 @@ function faithPage(app: App, c: Chronicle, id: number): Content {
   ];
 }
 
-function warPage(app: App, c: Chronicle, id: number): Content {
+function warPage(app: App, c: Chronicle, id: number, links: Links): Content {
   const { w } = c;
   const x = w.wars[id];
   const { year } = app;
   const over = x.end >= 0 && x.end <= year;
   const events = c.eventsOf({ kind: 'war', id }).filter((e) => e.year <= year && e.id !== x.cause && e.id !== x.peace);
+  const chapters = chaptersOf(c, x, year);
   const side = (ids: number[], won: boolean) => h('div', { class: 'side' }, h('ul', null, ids.map((r) => h('li', null, svg(shield(realmArms(w, w.realms[r]), 26)), link(app, { kind: 'realm', id: r }, c.realmName(w.realms[r]))))), over && won && h('b', null, 'Won'));
   return [
     head(upper(c.war(id).text), over ? `${x.start}–${x.end}` : `Since ${x.start}`, app),
     elsewhen(app, x.start, -1, `In year ${year} this war had not begun.`, ''),
     h('div', { class: 'sides' }, side(x.attackers, x.outcome === 'attackers'), h('span', null, 'against'), side(x.defenders, x.outcome === 'defenders')),
-    h('p', { class: 'prose' }, x.cause >= 0 && rich(app, describe(c, w.events[x.cause])), ' ', over && x.peace >= 0 && rich(app, describe(c, w.events[x.peace]))),
     facts(['Dead', count(x.dead)], ['Fought', `${number(x.battles.length)} ${x.battles.length === 1 ? 'engagement' : 'engagements'}`], x.ceded.length && over ? ['Changed hands', rich(app, list(x.ceded.slice(0, 14).map((p) => tell`${c.place(p, x.end)}`)))] : null),
-    events.length > 0 && section('Course of the war', annals(app, events)),
+    chapters.length > 0 && h('section', { class: 'chapters' }, h('h3', null, 'How it went'), h('ol', null, chapters.map((k) => h('li', { class: k.year === year ? 'now' : '' },
+      h('h4', null, h('button', { class: 'plain', title: `Show the map in ${k.year}`, onclick: () => {
+        app.setYear(k.year);
+        if (k.province >= 0) links.find({ kind: 'province', id: k.province });
+      } }, `${k.year}`), ` ${k.title}`),
+      h('p', null, rich(app, k.text)),
+      battleOf(c, w.events[k.event]) && h('button', { class: 'plain', onclick: () => {
+        app.look({ kind: 'event', id: k.event });
+        app.setPlate({ kind: 'battle', event: k.event });
+      } }, w.events[k.event].kind === 'siege' ? 'Plan of the siege' : 'Plan of the battle')))),
+      !over && year >= x.start && h('p', { class: 'quiet' }, 'It is not over.')),
+    events.length > 0 && h('details', null, h('summary', null, 'Everything on record', h('span', null, events.length)), annals(app, events)),
     x.cause >= 0 && whyLink(app, x.cause),
   ];
 }
@@ -455,11 +504,11 @@ function workPage(app: App, c: Chronicle, id: number): Content {
   const { year } = app;
   const about = x.about >= 0 ? w.events[x.about] : undefined;
   const lost = x.lost >= 0 && x.lost <= year;
-  const line = x.kind === 'book' ? tell`A ${x.form} by ${c.person(x.maker)} of ${c.place(x.province, x.made)}, written in ${x.made}.` : x.kind === 'wonder' ? tell`Built at ${c.place(x.province, x.made)} under ${c.person(x.maker, true)} of ${c.land(x.realm)}, and finished in ${x.made}.${lost ? ` Destroyed in ${x.lost}.` : ''}` : tell`Made for ${c.person(x.maker, true)} at ${c.place(w.realms[x.holders[0].realm].capital, x.made)} in ${x.made}.`;
+  const line = x.kind === 'book' ? tell`${upper(withArticle(x.form))} by ${c.person(x.maker)} of ${c.place(x.province, x.made)}, written in ${x.made}.` : x.kind === 'wonder' ? tell`Built at ${c.place(x.province, x.made)} under ${c.person(x.maker, true)} of ${c.land(x.realm)}, and finished in ${x.made}.${lost ? ` Destroyed in ${x.lost}.` : ''}` : tell`Made for ${c.person(x.maker, true)} at ${c.place(w.realms[x.holders[0].realm].capital, x.made)} in ${x.made}.`;
   const holders = x.holders.filter((k) => k.from <= year);
   const events = c.eventsOf({ kind: 'work', id }).filter((e) => e.year <= year);
   return [
-    head(upper(c.work(id).text), { book: `A ${x.form}`, wonder: 'A wonder of the world', treasure: 'A treasure' }[x.kind], app),
+    head(upper(c.work(id).text), { book: upper(withArticle(x.form)), wonder: 'A wonder of the world', treasure: 'A treasure' }[x.kind], app),
     elsewhen(app, x.made, -1, `In year ${year} it had not been made.`, ''),
     h('p', { class: 'prose' }, rich(app, line)),
     about && h('p', { class: 'prose' }, rich(app, tell`It tells of ${subject(c, about)}, in the year ${about.year}: ${describe(c, about)}`)),
@@ -501,9 +550,11 @@ function eventPage(app: App, c: Chronicle, e: HistoryEvent, links: Links): Conte
   }
   const after = c.effectsOf(e).filter((x) => x.weight >= 2 || c.effectsOf(e).length < 8);
   const place = e.province ?? -1;
+  const account = accountOf(c, e);
   return [
     h('header', { class: 'page-head' }, h('div', null, h('h2', null, `Year ${e.year}`), h('p', { class: 'age' }, links.ages(e.year)))),
     h('p', { class: 'lede' }, rich(app, describe(c, e))),
+    account && section('The day', h('div', { class: 'faces' }, [account.attacker, account.defender].map((s) => h('figure', null, face(app, c, s.commander, e.year, 64), h('figcaption', null, link(app, { kind: 'realm', id: s.realm }, c.realmName(w.realms[s.realm])), h('br', null), `${count(s.men)} strong`)))), ...account.text.map((x) => h('p', { class: 'prose' }, rich(app, x)))),
     before.length ? section('Why it happened', h('ul', { class: 'causes' }, before)) : h('p', { class: 'quiet' }, 'Nothing on record led to this. Some things just happen.'),
     after.length > 0 && section('What came of it', annals(app, after.slice(0, 24))),
     place >= 0 && e.year >= 1 && e.year < app.world!.year && whatIf(app, c, { province: place, realm: e.realm !== undefined && e.realm >= 0 && c.lives(w.realms[e.realm], e.year) ? w.realms[e.realm] : undefined, year: e.year }),

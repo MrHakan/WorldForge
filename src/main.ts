@@ -4,10 +4,13 @@ import '@fontsource-variable/brygada-1918/wght-italic.css';
 import './styles/main.css';
 import { Atlas } from './map/atlas.ts';
 import { legendFor, LENSES } from './map/lenses.ts';
+import { battleOf } from './chronicle/battles.ts';
+import type { Spot } from './chronicle/places.ts';
+import { rootOf } from './plans/tree.ts';
 import type { Ref } from './sim/types.ts';
 import { App, DEFAULTS, type Part, type Tab } from './ui/app.ts';
 import { openForge, openMenu } from './ui/dialogs.ts';
-import { h, icon } from './ui/dom.ts';
+import { h, icon, svg } from './ui/dom.ts';
 import { Histomap } from './ui/histomap.ts';
 import { comparePage, homePage, refPage } from './ui/pages.ts';
 import { Plate } from './ui/plate.ts';
@@ -26,6 +29,8 @@ const caption = h('p', { class: 'caption' });
 const lensBar = h('div', { class: 'lenses', role: 'radiogroup', 'aria-label': 'What the map shows' }, LENSES.map((l) => h('button', { role: 'radio', 'data-lens': l.id, title: l.hint, onclick: () => app.setLens(l.id) }, l.name)));
 const legend = h('ul', { class: 'legend' });
 const mapTip = h('div', { class: 'map-tip', hidden: true });
+const scaleBar = h('div', { class: 'scale', 'aria-hidden': 'true' });
+const rose = svg('<svg viewBox="0 0 60 72" width="52" height="62"><g fill="none" stroke="#14293a" stroke-width="1.200"><circle cx="30" cy="42" r="19"/><circle cx="30" cy="42" r="13"/></g><path d="M30,12L34.500,37.500L60,42L34.500,46.500L30,72L25.500,46.500L0,42L25.500,37.500Z" fill="#f7fafa" stroke="#14293a" stroke-width="1.200" stroke-linejoin="round"/><path d="M30,12L34.500,37.500L30,42ZM60,42L34.500,46.500L30,42ZM30,72L25.500,46.500L30,42ZM0,42L25.500,37.500L30,42Z" fill="#14293a"/><path d="M26.500,8V0L33.500,8V0" fill="none" stroke="#14293a" stroke-width="1.800"/></svg>', 'rose');
 const status = h('div', { class: 'status', role: 'status' });
 const zoom = h('div', { class: 'zoom' },
   h('button', { 'aria-label': 'Zoom in', onclick: () => (app.plate ? plan.zoom(1.5) : atlas?.zoom(1.5)) }, icon('plus')),
@@ -37,9 +42,9 @@ const plan = new Plate(app, (room) => {
   document.querySelectorAll('.rooms .lit').forEach((e) => e.classList.remove('lit'));
   entry?.classList.add('lit');
   plan.light(room);
-});
+}, (id) => app.look({ kind: 'person', id }));
 app.onRoom = (room) => plan.light(room);
-const map = h('section', { class: 'map', 'aria-label': 'Map' }, mapHost, h('div', { class: 'plate' }, worldName, caption, lensBar, legend), plan.el, zoom, mapTip, status);
+const map = h('section', { class: 'map', 'aria-label': 'Map' }, mapHost, h('div', { class: 'plate' }, worldName, caption, lensBar, legend), scaleBar, rose, plan.el, zoom, mapTip, status);
 
 const search = searchBox(app);
 const backButton = h('button', { class: 'icon-button', 'aria-label': 'Previous page', onclick: () => app.back() }, icon('back'));
@@ -93,14 +98,19 @@ try {
       }
       pickPlace(p, onTown);
     },
-    hover(p, x, y) {
-      showTip(p, x, y);
+    hover(p, x, y, spot) {
+      showTip(p, x, y, spot);
+    },
+    pickSpot(spot) {
+      picking = true;
+      if (spot.ref) app.look(spot.ref);
     },
     leave() {
       mapTip.hidden = true;
     },
-    view(close) {
+    view(close, scale) {
       map.classList.toggle('close', close);
+      measure(scale);
     },
   });
 } catch (error) {
@@ -129,19 +139,31 @@ function pickPlace(p: number, onTown: boolean): void {
 }
 let picking = false;
 
-function showTip(p: number, x: number, y: number): void {
+/** A bar of round kilometres at the present scale. */
+let measured = 0;
+function measure(scale: number): void {
+  if (Math.abs(scale - measured) < 0.001) return;
+  measured = scale;
+  const km = [5, 10, 20, 50, 100, 200, 500, 1000].find((k) => (k / 4) * scale > 58) ?? 1000;
+  scaleBar.style.width = `${(km / 4) * scale}px`;
+  scaleBar.textContent = `${km} km`;
+}
+
+function showTip(p: number, x: number, y: number, spot?: Spot): void {
   const c = app.chronicle;
-  if (!c || p < 0 || app.busy === 'land') {
+  if (!c || (p < 0 && !spot) || app.busy === 'land') {
     mapTip.hidden = true;
     return;
   }
   const { w } = c;
   const { year, lens } = app;
+  if (p < 0) p = spot!.province;
   const owner = c.ownerAt(p, year);
   const land = owner >= 0 ? c.realmName(w.realms[owner]) : 'Beyond any crown';
   const population = Math.round(c.popAt(p, year) / (w.land[p].area * 16));
   const detail = lens === 'peoples' ? c.culture(w.cultureLog.at(p, year)).text : lens === 'faiths' ? c.faith(w.faithLog.at(p, year)).text : lens === 'population' ? `${Math.max(1, population)} people per km²` : lens === 'trade' ? `${land}. Known for ${w.land[p].resource}` : lens === 'land' ? `${w.land[p].biome}, ${Math.round(w.land[p].temp)} °C` : land;
-  mapTip.replaceChildren(h('b', null, c.place(p, year).text), h('span', null, detail.charAt(0).toUpperCase() + detail.slice(1)));
+  if (spot) mapTip.replaceChildren(h('b', null, spot.name || spot.note), spot.name && h('span', null, spot.note));
+  else mapTip.replaceChildren(h('b', null, c.place(p, year).text), h('span', null, detail.charAt(0).toUpperCase() + detail.slice(1)));
   mapTip.hidden = false;
   const wide = mapTip.offsetWidth;
   const flip = x + wide + 24 > mapHost.clientWidth;
@@ -213,17 +235,24 @@ function drawPage(): void {
     const at = nodes.findIndex((n) => n instanceof HTMLElement && n.classList.contains('page-head'));
     nodes.splice(at + 1, 0, tools(p.ref));
     nodes.push(notesFor(p.ref));
-  } else if (p.kind === 'ref') nodes.splice(1, 0, h('div', { class: 'tools' }, h('button', { onclick: () => find(p.ref) }, 'Show on the map')));
+  } else if (p.kind === 'ref') nodes.splice(1, 0, h('div', { class: 'tools' }, h('button', { onclick: () => find(p.ref) }, 'Show on the map'), !app.plate && battleOf(c, c.w.events[p.ref.id]) && h('button', { onclick: () => app.setPlate({ kind: 'battle', event: p.ref.id }) }, 'See the battle plan')));
   page.replaceChildren(...nodes);
   if (open) page.querySelectorAll('details').forEach((d, i) => open[i] !== undefined && (d.open = open[i]));
   page.scrollTop = top;
   shownPage = app.page;
 }
 
+const hasKin = (id: number): boolean => {
+  const p = app.chronicle!.w.people[id];
+  return p.father >= 0 || p.mother >= 0 || p.children.length > 0;
+};
+
 function tools(ref: Ref): HTMLElement {
   const bar = h('div', { class: 'tools' },
     ref.kind !== 'house' && ref.kind !== 'work' && h('button', { onclick: () => find(ref) }, 'Show on the map'),
     ref.kind === 'province' && !app.plate && h('button', { onclick: () => app.setPlate({ kind: 'town', province: ref.id }) }, 'See the town'),
+    ref.kind === 'person' && app.plate?.kind !== 'tree' && hasKin(ref.id) && h('button', { onclick: () => app.setPlate({ kind: 'tree', root: rootOf(app.chronicle!, ref.id), focus: ref.id }) }, 'Family tree'),
+    ref.kind === 'house' && app.plate?.kind !== 'tree' && app.chronicle!.w.houses[ref.id].founder >= 0 && h('button', { onclick: () => app.setPlate({ kind: 'tree', root: app.chronicle!.w.houses[ref.id].founder, focus: app.chronicle!.w.houses[ref.id].founder }) }, 'Family tree'),
     ref.kind === 'site' && !app.plate && app.chronicle!.sites[ref.id].year <= app.year && h('button', { onclick: () => app.setPlate({ kind: 'site', site: ref.id, level: 0, depth: 1 }) }, 'See the plan'),
     h('button', { onclick: () => {
       const title = page.querySelector('h2')!;

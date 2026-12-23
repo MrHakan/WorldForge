@@ -45,6 +45,10 @@ export const CRAFTS: Craft[] = [
 export const has = (crafts: number, i: number): boolean => (crafts & (1 << i)) !== 0;
 export const INOCULATION = CRAFTS.findIndex((c) => c.name === 'inoculation');
 export const VAULTS = CRAFTS.findIndex((c) => c.name === 'masonry vaults');
+export const LAW = CRAFTS.findIndex((c) => c.name === 'written law');
+export const COINAGE = CRAFTS.findIndex((c) => c.name === 'coinage');
+export const PAPER = CRAFTS.findIndex((c) => c.name === 'paper');
+export const STARS = CRAFTS.findIndex((c) => c.name === 'star navigation');
 export const WRITING = CRAFTS.findIndex((c) => c.name === 'writing');
 
 /** Total power of the known crafts in one field. */

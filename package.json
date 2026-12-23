@@ -1,6 +1,6 @@
 {
   "name": "worldforge",
-  "version": "6.0.0",
+  "version": "6.1.0",
   "private": true,
   "type": "module",
   "description": "Grow a world, watch its history, and change it.",

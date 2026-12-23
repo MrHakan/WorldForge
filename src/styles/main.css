@@ -237,6 +237,34 @@ button:disabled {
 .zoom button:hover {
   background: var(--shoal);
 }
+.scale {
+  position: absolute;
+  left: 24px;
+  bottom: 18px;
+  padding-bottom: 5px;
+  font-size: 12px;
+  font-weight: 560;
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+  border: 1.5px solid var(--ink);
+  border-top: 0;
+  height: 22px;
+  pointer-events: none;
+  text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff;
+}
+.rose {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  pointer-events: none;
+}
+.map.close .rose {
+  opacity: 0;
+}
+.map.close .scale {
+  background: var(--paper);
+}
 .map-tip {
   position: absolute;
   top: 0;
@@ -303,8 +331,25 @@ button:disabled {
 .plan > svg:active {
   cursor: grabbing;
 }
-.plan [data-room] {
+.plan [data-room],
+.plan [data-person] {
   cursor: pointer;
+}
+.plan .far .lane-name {
+  display: none;
+}
+.plan .town :is(.mark, .civic-name, .gate-name, .quarter-name, .water-name) {
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scale(var(--k, 1));
+}
+.scale:empty,
+.map:has(.no-map) .rose {
+  display: none;
+}
+.plan .landmark.lit {
+  fill: var(--signal);
+  stroke: var(--signal);
 }
 .plan .mark.lit circle {
   fill: var(--signal);
@@ -819,6 +864,94 @@ dialog h3 {
   font-size: 12px;
   line-height: 22px;
   text-align: center;
+}
+.folk li {
+  display: flex;
+  gap: 12px;
+  padding: 7px 0;
+  border-top: 1px solid var(--paper-deep);
+}
+.folk p {
+  flex: 1;
+  font: 420 16px/1.42 var(--serif);
+}
+.folk strong {
+  font: 640 14.5px/1.4 var(--sans);
+}
+.face {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  line-height: 0;
+  cursor: pointer;
+}
+.face:hover .portrait {
+  outline: 2px solid var(--signal);
+}
+.faces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 14px;
+  margin: 16px 0;
+}
+.faces figure {
+  margin: 0;
+  max-width: 150px;
+}
+.faces figcaption {
+  margin-top: 5px;
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+.svg.inline {
+  display: inline-block;
+  vertical-align: -4px;
+}
+.market {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14.5px;
+}
+.market th,
+.market td {
+  padding: 7px 10px 7px 0;
+  border-top: 1px solid var(--paper-deep);
+  text-align: left;
+  vertical-align: top;
+}
+.market th {
+  font-weight: 640;
+}
+.market small {
+  display: block;
+  font: italic 440 14.5px/1.35 var(--serif);
+}
+.market td:last-child {
+  padding-right: 0;
+  text-align: right;
+}
+.market .dear,
+.market .ruinous {
+  color: var(--signal);
+  font-weight: 600;
+}
+.chapters li {
+  padding: 10px 0 12px 14px;
+  border-left: 2px solid var(--paper-deep);
+}
+.chapters li.now {
+  border-left-color: var(--signal);
+}
+.chapters h4 {
+  font: 640 15.5px/1.35 var(--sans);
+}
+.chapters h4 .plain {
+  font-variant-numeric: tabular-nums;
+}
+.chapters p {
+  margin: 3px 0 5px;
+  font: 420 16.5px/1.45 var(--serif);
 }
 .rooms .prize b {
   background: var(--pick);
@@ -1496,8 +1629,14 @@ dialog a {
   .plan-head .tools button:last-child {
     display: none;
   }
-  .zoom {
+  .zoom,
+  .rose {
     display: none;
+  }
+  .scale {
+    left: 14px;
+    bottom: 46px;
+    font-size: 11px;
   }
   .status {
     bottom: 46px;

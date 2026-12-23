@@ -27,12 +27,33 @@ export function history(years: number, changes: Change[] = [], o: Partial<WorldO
 
 export const chronicle = (w: World): Chronicle => new Chronicle(w, new Map());
 
+function hash(): { add(v: number | string): void; value(): string } {
+  let h = 0x811c9dc5;
+  return {
+    add(v) {
+      for (const ch of String(v)) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193);
+    },
+    value: () => (h >>> 0).toString(16),
+  };
+}
+
+/** A number that changes if the course of history does: who held what, who ruled, who fought, what things were called. */
+export function course(w: World): string {
+  const { add, value } = hash();
+  for (let p = 0; p < w.n; p++) {
+    add(w.pop[p]);
+    for (const log of [w.ownerLog, w.cultureLog, w.faithLog]) add(JSON.stringify(log.spans(p)));
+    add(w.placeNames[p].map((n) => n.text).join());
+  }
+  for (const r of w.realms) add(`${r.name}${r.founded}${r.ended}${r.reigns.map((x) => `${w.people[x.person].name}${x.from}`).join()}`);
+  for (const x of w.wars) add(`${x.name}${x.start}${x.end}${x.dead}`);
+  for (const x of w.works) add(`${x.name}${x.made}${x.lost}`);
+  return value();
+}
+
 /** A number that changes if anything recorded in a history changes. */
 export function fingerprint(w: World): string {
-  let h = 0x811c9dc5;
-  const add = (v: number | string) => {
-    for (const ch of String(v)) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193);
-  };
+  const { add, value } = hash();
   for (const e of w.events) {
     add(e.year);
     add(e.kind);
@@ -46,5 +67,5 @@ export function fingerprint(w: World): string {
     add(w.pop[p]);
     add(w.cityName(p));
   }
-  return (h >>> 0).toString(16);
+  return value();
 }

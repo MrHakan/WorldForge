@@ -1,4 +1,5 @@
 import type { Chronicle } from '../chronicle/chronicle.ts';
+import type { Spot } from '../chronicle/places.ts';
 import type { Ref } from '../sim/types.ts';
 import type { Stage } from '../world/generate.ts';
 import { NO_PROVINCE, type Geography } from '../world/types.ts';
@@ -9,10 +10,12 @@ import { TerrainLayer } from './terrain.ts';
 
 export interface AtlasEvents {
   pick(province: number, onTown: boolean): void;
-  hover(province: number, x: number, y: number): void;
+  hover(province: number, x: number, y: number, spot?: Spot): void;
+  /** Something small and particular was chosen: a castle, a ruin, a battlefield. */
+  pickSpot(spot: Spot): void;
   leave(): void;
   /** The view has moved: is it closer than the whole sheet? */
-  view(close: boolean): void;
+  view(close: boolean, scale: number): void;
 }
 
 /** The map: two stacked canvases, one camera, and the hands that move it. */
@@ -60,7 +63,7 @@ export class Atlas {
           else if (this.frameTime < 22) this.quality = Math.min(1, this.quality * 1.05);
         }
         this.lastFrame = now;
-        this.events.view(this.camera.scale > this.camera.fit * 1.12);
+        this.events.view(this.camera.scale > this.camera.fit * 1.12, this.camera.scale);
         this.draw(this.quality);
         clearTimeout(this.restTimer);
         if (this.quality < 1) this.restTimer = window.setTimeout(() => {
@@ -196,6 +199,19 @@ export class Atlas {
     return best;
   }
 
+  private spotAt(sx: number, sy: number, slack: number): Spot | undefined {
+    let best: Spot | undefined;
+    let near = 1e9;
+    for (const m of this.overlay.spots) {
+      const d = Math.hypot(m.x - sx, m.y - sy);
+      if (d < m.r + slack && d < near) {
+        near = d;
+        best = m.spot;
+      }
+    }
+    return best;
+  }
+
   private hands(el: HTMLCanvasElement): void {
     const { camera } = this;
     const pointers = new Map<number, [number, number]>();
@@ -221,7 +237,7 @@ export class Atlas {
           const town = this.townAt(at[0], at[1], 6);
           const p = town >= 0 ? town : this.provinceAt(at[0], at[1]);
           el.classList.toggle('over', p >= 0);
-          this.events.hover(p, at[0], at[1]);
+          this.events.hover(p, at[0], at[1], this.spotAt(at[0], at[1], 1));
         }
         return;
       }
@@ -249,6 +265,11 @@ export class Atlas {
       el.classList.remove('held');
       if (moved > 4 || e.type === 'pointercancel') return;
       const [x, y] = local(e);
+      const spot = this.spotAt(x, y, e.pointerType === 'touch' ? 8 : 1);
+      if (spot?.ref) {
+        this.events.pickSpot(spot);
+        return;
+      }
       const town = this.townAt(x, y, e.pointerType === 'touch' ? 14 : 6);
       this.events.pick(town >= 0 ? town : this.provinceAt(x, y), town >= 0);
     };

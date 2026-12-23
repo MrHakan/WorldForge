@@ -21,7 +21,7 @@ export class Camera {
   get least(): number {
     return this.fit * 0.92;
   }
-  readonly most = 26;
+  readonly most = 34;
 
   toScreen(x: number, y: number, h = 0): [number, number] {
     return [(x - this.x) * this.scale + this.width / 2, (y - Math.max(0, h) * this.relief - this.y) * this.scale + this.height / 2];
