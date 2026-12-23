@@ -29,6 +29,8 @@ export interface Scene {
   lens: Lens;
   selected: Ref | null;
   owners: Int32Array;
+  /** Roads and lanes to pick out, as a journey. */
+  route?: number[];
 }
 
 export type Box = [number, number, number, number];
@@ -138,6 +140,15 @@ export class Overlay {
     });
     if (!scene) return;
     this.drawRoutes(scene, scale, zoom);
+    if (scene.route?.length) {
+      for (const [color, width, dash] of [['#fff', 6.5, []], [SIGNAL, 3, [7, 5]]] as const) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width / scale;
+        ctx.setLineDash(dash.map((d) => d / scale));
+        for (const i of scene.route) ctx.stroke(this.pathShapes[i]);
+      }
+      ctx.setLineDash([]);
+    }
     screen();
     this.drawTroubles(camera, scene);
 

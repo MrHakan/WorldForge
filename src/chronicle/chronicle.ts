@@ -1,5 +1,6 @@
 import type { Culture, Faith, Government, HistoryEvent, Person, Realm, Ref, RefKind, Reign, War } from '../sim/types.ts';
 import { NONE, SAMPLE, type World } from '../sim/world.ts';
+import { siteName, sitesOf, type Site } from './sites.ts';
 
 /** A piece of text that leads somewhere. */
 export interface Link {
@@ -56,6 +57,7 @@ export class Chronicle {
   private indexed = 0;
   /** The year being read from. Nobody is called “the Great” while they still might not be. */
   now = Infinity;
+  private found: { year: number; list: Site[] } = { year: -1, list: [] };
   /** Only the widest water gets to be an ocean. */
   private ocean: number;
 
@@ -63,6 +65,12 @@ export class Chronicle {
     this.w = w;
     this.aliases = aliases;
     this.ocean = w.geo.features.filter((f) => f.kind === 'sea').sort((a, b) => b.size - a.size)[0]?.id ?? -1;
+  }
+
+  /** Ruins, tombs and buried places. */
+  get sites(): Site[] {
+    if (this.found.year !== this.w.year) this.found = { year: this.w.year, list: sitesOf(this) };
+    return this.found.list;
   }
 
   // --- Identity ---------------------------------------------------------------------------
@@ -73,7 +81,7 @@ export class Chronicle {
     const key =
       ref.kind === 'realm' ? w.realms[ref.id].key : ref.kind === 'person' ? w.people[ref.id].key : ref.kind === 'house' ? w.houses[ref.id].key :
       ref.kind === 'culture' ? w.cultures[ref.id].key : ref.kind === 'faith' ? w.faiths[ref.id].key : ref.kind === 'war' ? w.wars[ref.id].key :
-      ref.kind === 'work' ? w.works[ref.id].key : ref.id;
+      ref.kind === 'work' ? w.works[ref.id].key : ref.kind === 'site' ? this.sites[ref.id].key : ref.id;
     return `${ref.kind}:${key}`;
   }
 
@@ -81,7 +89,7 @@ export class Chronicle {
     const { w } = this;
     const size: Record<RefKind, number> = {
       realm: w.realms.length, province: w.n, person: w.people.length, house: w.houses.length, culture: w.cultures.length, faith: w.faiths.length,
-      war: w.wars.length, work: w.works.length, plague: w.plagues.length, event: w.events.length, feature: w.geo.features.length, craft: 31,
+      war: w.wars.length, work: w.works.length, plague: w.plagues.length, event: w.events.length, feature: w.geo.features.length, craft: 31, site: this.sites.length,
     };
     return ref.id >= 0 && ref.id < size[ref.kind];
   }
@@ -224,6 +232,10 @@ export class Chronicle {
     return this.link('plague', id, this.w.plagues[id].name);
   }
 
+  site(id: number): Link {
+    return this.link('site', id, siteName(this, this.sites[id]));
+  }
+
   featureName(id: number): string {
     const f = this.w.geo.features[id];
     const own = this.aliases.get(`feature:${id}`);
@@ -254,6 +266,7 @@ export class Chronicle {
       case 'war': return this.war(ref.id);
       case 'work': return this.work(ref.id);
       case 'plague': return this.plague(ref.id);
+      case 'site': return this.site(ref.id);
       case 'feature': return { ref, text: this.featureName(ref.id) };
       default: return { ref, text: `year ${this.w.events[ref.id]?.year ?? ''}` };
     }
@@ -311,6 +324,7 @@ export class Chronicle {
       case 'house': return w.houses[ref.id].seat;
       case 'work': return w.works[ref.id].province;
       case 'plague': return w.plagues[ref.id].origin;
+      case 'site': return this.sites[ref.id].province;
       case 'war': return w.wars[ref.id].goal;
       case 'event': return w.events[ref.id].province ?? NONE;
       case 'person': {

@@ -1,6 +1,7 @@
 import { Chronicle } from '../chronicle/chronicle.ts';
 import type { Lens } from '../map/lenses.ts';
 import type { Change, Ref } from '../sim/types.ts';
+import { depthOf } from '../chronicle/sites.ts';
 import { createWorld, step } from '../sim/step.ts';
 import type { World } from '../sim/world.ts';
 import type { Stage } from '../world/generate.ts';
@@ -28,8 +29,10 @@ export interface SaveFile {
 }
 
 export type Tab = 'now' | 'chronicle' | 'threads' | 'index';
-export type Page = { kind: 'home'; tab: Tab } | { kind: 'ref'; ref: Ref } | { kind: 'compare' };
-export type Part = 'world' | 'year' | 'page' | 'lens' | 'names' | 'run';
+export type Page = { kind: 'home'; tab: Tab } | { kind: 'ref'; ref: Ref } | { kind: 'compare' } | { kind: 'quest'; key: string; year: number };
+/** A plan laid over the map. */
+export type PlateOf = { kind: 'town'; province: number } | { kind: 'site'; site: number; level: number; depth: number };
+export type Part = 'plate' | 'world' | 'year' | 'page' | 'lens' | 'names' | 'run';
 
 export const DEFAULTS: WorldOptions = { seed: 'EMBER', shape: 'continent', size: 'medium', climate: 'temperate' };
 
@@ -43,6 +46,9 @@ export class App {
   lens: Lens = 'realms';
   page: Page = { kind: 'home', tab: 'now' };
   trail: Page[] = [];
+  plate: PlateOf | null = null;
+  /** Remarks on the town plan being shown. */
+  planNotes: string[] = [];
   readonly names = new Map<string, string>();
   readonly notes = new Map<string, string>();
   /** Set while land is being shaped or years are being simulated. */
@@ -51,6 +57,8 @@ export class App {
   playing = false;
   onStage: (stage: Stage) => void = () => {};
   onError: (message: string) => void = () => {};
+  /** A room is being pointed at in the reader; -1 for none. */
+  onRoom: (room: number) => void = () => {};
   private listeners: ((parts: Set<Part>) => void)[] = [];
   private pending = new Set<Part>();
   private worker: Worker | null = null;
@@ -101,6 +109,7 @@ export class App {
     this.target = years;
     this.page = { kind: 'home', tab: 'now' };
     this.trail = [];
+    this.plate = null;
     this.names.clear();
     this.notes.clear();
     if (restore) {
@@ -197,6 +206,24 @@ export class App {
     this.touch('year', 'page', 'run');
   }
 
+  /** Bring the original and the current history up to a year, without showing it. False if the world was replaced meanwhile. */
+  private async catchUp(years: number): Promise<boolean> {
+    const job = this.job;
+    this.busy = 'history';
+    this.target = years;
+    this.touch('run');
+    for (const { world } of new Set([this.timelines[0], this.timeline!])) {
+      while (world.year < years) {
+        const start = performance.now();
+        while (world.year < years && performance.now() - start < 20) step(world);
+        await new Promise((next) => setTimeout(next));
+        if (job !== this.job) return false;
+      }
+    }
+    this.busy = null;
+    return true;
+  }
+
   /** Stop watching and jump to the end of the run. */
   skip(): void {
     this.hurry = true;
@@ -207,6 +234,7 @@ export class App {
   setYear(year: number): void {
     const end = this.world?.year ?? 0;
     this.year = Math.max(0, Math.min(end, Math.round(year)));
+    if (this.page.kind === 'ref' && this.page.ref.kind === 'site') this.settle();
     this.touch('year');
   }
 
@@ -249,7 +277,23 @@ export class App {
     this.trail.push(this.page);
     if (this.trail.length > 60) this.trail.shift();
     this.page = page;
+    this.settle();
     this.touch('page');
+  }
+  /** A ruin's page shows its plan. Any other plan stays only while its own page is open. */
+  private settle(): void {
+    const { page, plate } = this;
+    const ref = page.kind === 'ref' ? page.ref : null;
+    if (ref?.kind === 'site') {
+      if (this.chronicle!.sites[ref.id].year > this.year) this.setPlate(null);
+      else this.setPlate(plate?.kind === 'site' && plate.site === ref.id ? { ...plate } : { kind: 'site', site: ref.id, level: 0, depth: 1 });
+    } else if (plate && !(plate.kind === 'town' && ref?.kind === 'province' && ref.id === plate.province)) this.setPlate(null);
+  }
+  setPlate(plate: PlateOf | null): void {
+    if (plate?.kind === 'site') plate.depth = depthOf(this.chronicle!, this.chronicle!.sites[plate.site], this.year);
+    if (plate?.kind === 'site') plate.level = Math.min(plate.level, plate.depth - 1);
+    this.plate = plate;
+    this.touch('plate');
   }
   look(ref: Ref): void {
     if (ref.kind === 'event') this.setYear(this.world!.events[ref.id].year);
@@ -259,6 +303,7 @@ export class App {
     const last = this.trail.pop();
     if (!last) return;
     this.page = last;
+    this.settle();
     this.touch('page');
   }
   home(tab: Tab = 'now'): void {
@@ -289,7 +334,10 @@ export class App {
   async whatIf(name: string, change: Change): Promise<void> {
     if (this.busy || !this.timeline) return;
     this.playing = false;
-    const end = Math.max(this.timeline.world.year, change.year + 1);
+    this.setPlate(null);
+    // A change made in the present needs years ahead of it, in both histories, to show what it did.
+    const end = Math.max(this.timeline.world.year, change.year + 60);
+    if (!(await this.catchUp(end))) return;
     const changes = [...this.timeline.changes.filter((c) => c.year <= change.year), change];
     this.timelines.push(this.open(name, changes));
     this.active = this.timelines.length - 1;
@@ -307,11 +355,12 @@ export class App {
   async switchTo(i: number): Promise<void> {
     if (this.busy || i === this.active || !this.timelines[i]) return;
     this.playing = false;
+    this.setPlate(null);
     const end = this.world!.year;
     const { year } = this;
     this.active = i;
     this.trail = [];
-    if (this.page.kind === 'ref') this.page = { kind: 'home', tab: 'now' };
+    if (this.page.kind === 'ref' || this.page.kind === 'quest') this.page = { kind: 'home', tab: 'now' };
     this.touch('world', 'page', 'year');
     if (this.world!.year < end) await this.run(end, 'fast');
     this.setYear(year);
@@ -319,6 +368,7 @@ export class App {
 
   forget(i: number): void {
     if (this.busy || i === 0 || !this.timelines[i]) return;
+    this.setPlate(null);
     this.timelines.splice(i, 1);
     if (this.active >= i) this.active = Math.max(0, this.active - 1);
     this.trail = [];

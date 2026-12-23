@@ -12,6 +12,8 @@ Type a seed. Plates collide, rivers carve the mountains they raise, and peoples 
 - **Drag through time.** The strip along the foot is a *histomap*, after John B. Sparks's wall chart of 1931. Each realm is a band as wide as its share of the world's people.
 - **Ask why.** Events remember what caused them. Follow the chain back from a fallen empire to the marriage that began it.
 - **Ask what if.** Kill a king in 312, loose a plague, or send a conqueror. A second history grows from that year, and you can compare the two.
+- **Follow a story.** Pick up any loose end of any year and play it through. Endings can become history.
+- **Go in.** Walk the street plan of any town as it grows and burns and is rebuilt, or go down into the tombs and ruins that history left.
 - **Make it yours.** Rename anything, keep notes on anything, and save the map, the chronicle or the data.
 
 A link to a world holds only its seed and your changes. Whoever opens it grows the same world again. Names and notes stay with you unless you send a world file.
@@ -42,7 +44,8 @@ src/util        Exact maths, keyed random numbers, printing inks
 src/world       Land: plates, erosion, climate, rivers, provinces
 src/lang        Languages and names
 src/sim         History, one year at a time
-src/chronicle   Reading history back: queries, prose, ages, heraldry
+src/chronicle   Reading history back: queries, prose, ages, heraldry, ruins, quests
+src/plans       Drawing towns and places underground
 src/map         Drawing: WebGL terrain, lettering, lenses
 src/ui          The page: reader, histomap, search, dialogs, saving
 ```
@@ -54,6 +57,8 @@ Three rules hold the rest up:
 1. **The same seed gives the same world, in every browser.** Browsers may round `Math.sin` or `Math.exp` differently, and one stray bit is enough to change a millennium. `src/world`, `src/lang` and `src/sim` therefore use only `src/util/dmath.ts`. A test enforces it.
 2. **Random draws are keyed, not streamed.** Each decision draws from a generator named after who is deciding and when. An earthquake in one valley cannot reshuffle the dice in another, so two histories differ only where the change has reached.
 3. **Events name their causes.** Anything added to the simulation should record an event with `causes`, and `src/chronicle/prose.ts` should be able to say it in a sentence.
+
+Ruins, quests and town plans are read out of history and never write to it, so they can be changed freely.
 
 Changing the simulation changes the worlds that existing links lead to. A test holds a fingerprint of one history so that this never happens by accident.
 

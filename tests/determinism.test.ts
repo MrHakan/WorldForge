@@ -32,7 +32,7 @@ test('worlds already shared still come back the same', () => {
 test('the engine uses only arithmetic that every browser rounds alike', () => {
   const inexact = /\bMath\.(sin|cos|tan|asin|acos|atan2?|exp|expm1|log|log2|log10|log1p|pow|hypot|cbrt|sinh|cosh|tanh|random)\b|\*\*|\bDate\b/;
   const files = ['src/world', 'src/sim', 'src/lang'].flatMap((d) => readdirSync(d).map((f) => join(d, f)));
-  files.push('src/util/dmath.ts', 'src/util/rng.ts', 'src/util/inks.ts', 'src/util/heap.ts');
+  files.push('src/chronicle/layout.ts', 'src/chronicle/sites.ts', 'src/chronicle/quests.ts', 'src/plans/town.ts', 'src/plans/dungeon.ts', 'src/plans/geometry.ts', 'src/util/dmath.ts', 'src/util/rng.ts', 'src/util/inks.ts', 'src/util/heap.ts');
   for (const file of files) {
     readFileSync(file, 'utf8').split('\n').forEach((line, i) => {
       const code = line.replace(/\/\/.*$/, '').replace(/^\s*\/?\*.*$/, '');

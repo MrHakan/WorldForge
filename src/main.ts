@@ -10,6 +10,8 @@ import { openForge, openMenu } from './ui/dialogs.ts';
 import { h, icon } from './ui/dom.ts';
 import { Histomap } from './ui/histomap.ts';
 import { comparePage, homePage, refPage } from './ui/pages.ts';
+import { Plate } from './ui/plate.ts';
+import { questOf, questPage } from './ui/stories.ts';
 import { searchBox } from './ui/search.ts';
 import { fromHash, keep, recall, shelf, toHash } from './ui/storage.ts';
 
@@ -26,10 +28,18 @@ const legend = h('ul', { class: 'legend' });
 const mapTip = h('div', { class: 'map-tip', hidden: true });
 const status = h('div', { class: 'status', role: 'status' });
 const zoom = h('div', { class: 'zoom' },
-  h('button', { 'aria-label': 'Zoom in', onclick: () => atlas?.zoom(1.5) }, icon('plus')),
-  h('button', { 'aria-label': 'Zoom out', onclick: () => atlas?.zoom(1 / 1.5) }, icon('minus')),
-  h('button', { 'aria-label': 'Show the whole world', onclick: () => atlas?.home() }, icon('whole')));
-const map = h('section', { class: 'map', 'aria-label': 'Map' }, mapHost, h('div', { class: 'plate' }, worldName, caption, lensBar, legend), zoom, mapTip, status);
+  h('button', { 'aria-label': 'Zoom in', onclick: () => (app.plate ? plan.zoom(1.5) : atlas?.zoom(1.5)) }, icon('plus')),
+  h('button', { 'aria-label': 'Zoom out', onclick: () => (app.plate ? plan.zoom(1 / 1.5) : atlas?.zoom(1 / 1.5)) }, icon('minus')),
+  h('button', { 'aria-label': 'Show all of it', onclick: () => (app.plate ? plan.home() : atlas?.home()) }, icon('whole')));
+const plan = new Plate(app, (room) => {
+  const entry = document.getElementById(`room-${room}`);
+  entry?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  document.querySelectorAll('.rooms .lit').forEach((e) => e.classList.remove('lit'));
+  entry?.classList.add('lit');
+  plan.light(room);
+});
+app.onRoom = (room) => plan.light(room);
+const map = h('section', { class: 'map', 'aria-label': 'Map' }, mapHost, h('div', { class: 'plate' }, worldName, caption, lensBar, legend), plan.el, zoom, mapTip, status);
 
 const search = searchBox(app);
 const backButton = h('button', { class: 'icon-button', 'aria-label': 'Previous page', onclick: () => app.back() }, icon('back'));
@@ -159,6 +169,7 @@ const histomap = new Histomap(stripHost, {
 const find = (ref: Ref) => {
   const c = app.chronicle;
   if (!c || !atlas) return;
+  if (app.plate) app.setPlate(null);
   if (ref.kind === 'realm') {
     const r = c.w.realms[ref.id];
     const year = c.lives(r, app.year) ? app.year : r.founded;
@@ -194,7 +205,7 @@ function drawPage(): void {
   const active = document.activeElement;
   if (shownPage === app.page && active && page.contains(active) && (active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement)) return;
   const { page: p } = app;
-  const body = p.kind === 'home' ? homePage(app, p.tab, links) : p.kind === 'compare' ? comparePage(app) : refPage(app, p.ref, links);
+  const body = p.kind === 'home' ? homePage(app, p.tab, links) : p.kind === 'compare' ? comparePage(app) : p.kind === 'quest' ? questPage(app) : refPage(app, p.ref, links);
   const open = shownPage === app.page ? [...page.querySelectorAll('details')].map((d) => d.open) : null;
   const top = shownPage === app.page ? page.scrollTop : 0;
   const nodes = body.filter((n): n is Node | string => Boolean(n));
@@ -212,6 +223,8 @@ function drawPage(): void {
 function tools(ref: Ref): HTMLElement {
   const bar = h('div', { class: 'tools' },
     ref.kind !== 'house' && ref.kind !== 'work' && h('button', { onclick: () => find(ref) }, 'Show on the map'),
+    ref.kind === 'province' && !app.plate && h('button', { onclick: () => app.setPlate({ kind: 'town', province: ref.id }) }, 'See the town'),
+    ref.kind === 'site' && !app.plate && app.chronicle!.sites[ref.id].year <= app.year && h('button', { onclick: () => app.setPlate({ kind: 'site', site: ref.id, level: 0, depth: 1 }) }, 'See the plan'),
     h('button', { onclick: () => {
       const title = page.querySelector('h2')!;
       const now = app.chronicle!.label(ref, app.year).text.replace(/^the /, '');
@@ -335,8 +348,11 @@ app.listen((parts: Set<Part>) => {
   if (c) {
     c.now = app.year;
     const picked = selection();
-    if (parts.has('year') || parts.has('page') || parts.has('lens') || parts.has('world') || parts.has('names')) {
-      atlas?.show(app.year, app.lens, picked);
+    if (parts.has('year') || parts.has('page') || parts.has('lens') || parts.has('world') || parts.has('names') || parts.has('plate')) {
+      // Nobody can see the map under a plan, so leave it until the plan is put away.
+      if (!app.plate) atlas?.show(app.year, app.lens, picked, questOf(app)?.route?.paths);
+      plan.draw();
+      map.classList.toggle('planned', Boolean(app.plate));
       histomap.update(c, app.year, picked?.kind === 'realm' ? picked.id : -1, app.target, app.branch);
     }
   }
@@ -344,7 +360,7 @@ app.listen((parts: Set<Part>) => {
     yearText.textContent = String(app.year);
     ageText.textContent = c ? links.ages(app.year) : '';
   }
-  if (parts.has('year') || parts.has('page') || parts.has('world') || parts.has('names')) drawPage();
+  if (parts.has('year') || parts.has('page') || parts.has('world') || parts.has('names') || parts.has('plate')) drawPage();
   if (parts.has('year') || parts.has('lens') || parts.has('world') || parts.has('names')) drawLens();
   if (parts.has('run')) {
     drawStatus();
@@ -353,6 +369,8 @@ app.listen((parts: Set<Part>) => {
   if (parts.has('page') && !picking && c && atlas && !app.busy) {
     // Following a link brings its subject into view, but never yanks the map if it is already there.
     const ref = selection();
+    const stops = questOf(app)?.route?.stops;
+    if (stops && stops.length > 1) atlas.focusProvinces(stops);
     const p = ref ? c.whereIs(ref, app.year) : -1;
     if (p >= 0) {
       const q = c.w.land[p];
@@ -376,6 +394,7 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === ']') app.setYear(app.year + 10);
   else if (e.key === 'Backspace') app.back();
   else if (n >= 1 && n <= LENSES.length) app.setLens(LENSES[n - 1].id);
+  else if (e.key === 'Escape' && app.plate) app.setPlate(null);
   else if (e.key === 'Escape' && strip.classList.contains('tall')) setTall(false);
   else return;
   e.preventDefault();

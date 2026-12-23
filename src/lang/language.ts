@@ -220,7 +220,9 @@ export class Language {
 
   land(stem: string, key: number): string {
     const base = stem.replace(/[aeiouy]+$/, '');
-    return capital(this.join(base.length < 3 ? stem : base, this.from(this.palette.land, new Rng(key, 15))));
+    const end = this.from(this.palette.land, new Rng(key, 15));
+    if (stem.toLowerCase().endsWith(end)) return stem;
+    return capital(this.join(base.length < 3 ? stem : base, end));
   }
 
   house(key: number): string {

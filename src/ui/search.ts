@@ -50,6 +50,7 @@ export function searchBox(app: App): { el: HTMLElement; focus(): void } {
     for (const x of w.faiths) add({ kind: 'faith', id: x.id }, x.kind === 'folk' ? 'Folk religion' : 'Faith', x.kind === 'folk' ? 20 : 48);
     for (const x of w.wars) add({ kind: 'war', id: x.id }, `War, ${x.start}–${x.end >= 0 ? x.end : ''}`, 8 + x.dead / 60000);
     for (const x of w.works) add({ kind: 'work', id: x.id }, x.kind === 'book' ? `A ${x.form}` : x.kind === 'wonder' ? 'Wonder' : 'Treasure', x.kind === 'book' ? 9 : 25);
+    for (const x of c.sites) add({ kind: 'site', id: x.id }, `Underground, since ${x.year}`, 22);
     for (const x of w.plagues) add({ kind: 'plague', id: x.id }, `Plague, ${x.start}`, 24);
   };
 

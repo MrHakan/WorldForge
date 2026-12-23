@@ -288,6 +288,60 @@ button:disabled {
   font: 500 19px/1.4 var(--serif);
 }
 
+.plan {
+  position: absolute;
+  inset: 0;
+  background: var(--paper-deep);
+}
+.plan > svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: grab;
+}
+.plan > svg:active {
+  cursor: grabbing;
+}
+.plan [data-room] {
+  cursor: pointer;
+}
+.plan .mark.lit circle {
+  fill: var(--signal);
+}
+.plan .mark.lit text {
+  fill: #fff;
+}
+.plan-head {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  max-width: min(360px, calc(100% - 20px));
+  padding: 12px 16px 14px;
+  background: var(--paper);
+  border: 1px solid var(--ink);
+}
+.plan-head h2 {
+  font: 780 24px/1.1 var(--sans);
+  font-stretch: 118%;
+  letter-spacing: -0.01em;
+}
+.plan-head .tools button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.plan-head .tools svg {
+  width: 15px;
+  height: 15px;
+}
+.levels {
+  margin-top: 10px;
+}
+.map.planned .plate {
+  visibility: hidden;
+}
+
 /* --- Folio --------------------------------------------------------------------------------- */
 
 .folio {
@@ -746,6 +800,95 @@ dialog h3 {
 .threads p {
   margin-top: 2px;
   font: 420 16.5px/1.45 var(--serif);
+}
+.threads .plain {
+  margin-top: 4px;
+}
+.rooms li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 10px;
+  padding: 7px 0;
+  border-top: 1px solid var(--paper-deep);
+}
+.rooms b {
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--ink);
+  border-radius: 50%;
+  font-size: 12px;
+  line-height: 22px;
+  text-align: center;
+}
+.rooms .prize b {
+  background: var(--pick);
+}
+.rooms .lit b {
+  background: var(--signal);
+  color: #fff;
+}
+.rooms p {
+  font: 420 16px/1.42 var(--serif);
+}
+.rooms strong {
+  font: 640 14.5px/1.4 var(--sans);
+}
+.ask summary {
+  padding: 7px 0;
+  font-weight: 520;
+  border-color: var(--paper-deep);
+}
+.ask p {
+  padding: 0 0 10px;
+  font: italic 440 16.5px/1.45 var(--serif);
+}
+.tale h4 {
+  margin-top: 14px;
+  font: 660 14.5px/1.35 var(--sans);
+}
+.tale > p {
+  margin-top: 3px;
+  font: 420 17px/1.5 var(--serif);
+}
+.tale > .chose {
+  margin: 8px 0 0;
+  padding-left: 12px;
+  border-left: 3px solid var(--ink);
+  font: italic 500 16px/1.4 var(--serif);
+  color: var(--ink-soft);
+}
+.choices {
+  display: grid;
+  gap: 6px;
+  margin-top: 14px;
+}
+.choices button {
+  padding: 10px 14px;
+  text-align: left;
+  font-weight: 560;
+  border: 1px solid var(--ink);
+}
+.choices button:hover {
+  background: var(--ink);
+  color: #fff;
+}
+.ending {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
+}
+.ending .primary {
+  margin-top: 10px;
+}
+.ending .hint {
+  margin-top: 8px;
+}
+.cast li {
+  padding: 5px 0;
+  border-top: 1px solid var(--paper-deep);
+}
+.cast b {
+  font-weight: 640;
 }
 .sides {
   display: grid;
@@ -1333,6 +1476,24 @@ dialog a {
     white-space: nowrap;
   }
   .legend {
+    display: none;
+  }
+  .plan {
+    z-index: 2;
+  }
+  .plan-head {
+    top: 0;
+    left: 0;
+    padding: 7px 12px 8px;
+    max-width: 72%;
+  }
+  .plan-head h2 {
+    font-size: 17px;
+  }
+  .plan-head .tools {
+    margin-top: 6px;
+  }
+  .plan-head .tools button:last-child {
     display: none;
   }
   .zoom {

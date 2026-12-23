@@ -151,7 +151,7 @@ const cases = {
         const text = document.querySelector('.page').innerText;
         if (text.length < 25 || /undefined|NaN|\[object/.test(text)) bad.push(`${what}: ${text.slice(0, 200)}`);
       };
-      const sizes = { realm: w.realms.length, province: w.n, person: w.people.length, house: w.houses.length, culture: w.cultures.length, faith: w.faiths.length, war: w.wars.length, work: w.works.length, plague: w.plagues.length, event: w.events.length };
+      const sizes = { realm: w.realms.length, province: w.n, person: w.people.length, house: w.houses.length, culture: w.cultures.length, faith: w.faiths.length, war: w.wars.length, work: w.works.length, plague: w.plagues.length, event: w.events.length, site: a.chronicle.sites.length };
       for (const [kind, n] of Object.entries(sizes)) for (const at of [0, 0.37, 0.71, 0.999]) if (n) {
         a.look({ kind, id: Math.floor(n * at) });
         await check(`${kind} ${Math.floor(n * at)}`);
@@ -164,6 +164,65 @@ const cases = {
       return bad;
     });
     assert.deepEqual(blank, []);
+    assert.deepEqual(errors, []);
+    await context.close();
+  },
+
+  async 'follow a quest, go underground, see a town'() {
+    const { page, errors, context } = await open({ viewport: { width: 1100, height: 760 } }, `${HOME}#seed=browser-3&size=small&years=260`, noWebGL);
+    // Walk a quest to an ending that changes something, and let it.
+    await page.getByRole('button', { name: 'Loose ends' }).click();
+    await page.locator('.threads button').first().waitFor();
+    const quests = await page.locator('.threads button').count();
+    assert.ok(quests > 0, 'there is something to follow');
+    let changed = false;
+    for (let q = 0; q < quests && !changed; q++) {
+      await page.locator('.threads button').nth(q).click();
+      await page.locator('.choices button').first().waitFor();
+      for (let i = 0; i < 12 && (await page.locator('.choices button').count()); i++) {
+        const told = await page.locator('.tale h4').count();
+        await page.locator('.choices button').first().click();
+        await page.waitForFunction((n) => document.querySelectorAll('.tale h4').length > n, told);
+      }
+      await page.locator('.ending').waitFor();
+      changed = (await page.getByRole('button', { name: 'Make it history' }).count()) > 0;
+      if (!changed) {
+        await page.getByRole('button', { name: 'Previous page' }).click();
+        await page.locator('.threads').waitFor();
+      }
+    }
+    assert.ok(changed, 'some quest can change history');
+    const [text] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Save the whole quest as text' }).click()]);
+    await text.saveAs(`${OUT}/quest.md`);
+    assert.match(await readFile(`${OUT}/quest.md`, 'utf8'), /^# .+[\s\S]*## Scenes[\s\S]*An ending/);
+    await page.getByRole('button', { name: 'Make it history' }).click();
+    await page.waitForFunction(() => window.worldforge.app.timelines.length === 2);
+    await ready(page);
+    assert.equal(await app(page, (a) => a.world.events.filter((e) => e.kind === 'intervention').length), 1);
+    assert.deepEqual(await app(page, (a) => a.timelines.map((t) => t.world.year)), [320, 320], 'both histories run on far enough to compare');
+
+    // A ruin shows its plan, and the plan and the key point at each other.
+    await app(page, (a) => a.look({ kind: 'site', id: a.chronicle.sites.length - 1 }));
+    await page.locator('.plan svg .mark').first().waitFor();
+    const rooms = await page.locator('.rooms li').count();
+    assert.equal(await page.locator('.plan svg .mark').count(), rooms);
+    await page.locator('.plan svg .mark').nth(1).click();
+    await page.locator('.rooms li.lit').waitFor();
+    await page.screenshot({ path: `${OUT}/ruin.png` });
+    await page.getByRole('button', { name: 'Back to the map' }).click();
+    await page.locator('.plan').waitFor({ state: 'hidden' });
+
+    // A town plan follows the timeline.
+    await app(page, (a) => a.look({ kind: 'province', id: a.world.realms[[...a.world.activeRealms][0]].capital }));
+    await page.getByRole('button', { name: 'See the town' }).click();
+    const lots = () => page.evaluate(() => document.querySelector('.plan .house').getAttribute('d').length);
+    await page.locator('.plan .house').waitFor({ state: 'attached' });
+    const grown = await lots();
+    await app(page, (a) => a.setYear(40));
+    await page.waitForFunction(() => /year 40$/.test(document.querySelector('.plan .caption').textContent));
+    assert.ok((await lots()) < grown, 'the town was smaller once');
+    await page.keyboard.press('Escape');
+    await page.locator('.plan').waitFor({ state: 'hidden' });
     assert.deepEqual(errors, []);
     await context.close();
   },

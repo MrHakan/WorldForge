@@ -1,6 +1,6 @@
 import type { Language } from '../lang/language.ts';
 
-export type RefKind = 'realm' | 'province' | 'person' | 'house' | 'culture' | 'faith' | 'war' | 'work' | 'plague' | 'event' | 'feature' | 'craft';
+export type RefKind = 'realm' | 'province' | 'person' | 'house' | 'culture' | 'faith' | 'war' | 'work' | 'plague' | 'event' | 'feature' | 'craft' | 'site';
 export interface Ref {
   kind: RefKind;
   id: number;

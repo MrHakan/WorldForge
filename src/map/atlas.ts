@@ -124,14 +124,14 @@ export class Atlas {
     this.touch();
   }
 
-  show(year: number, lens: Lens, selected: Ref | null): void {
+  show(year: number, lens: Lens, selected: Ref | null, route?: number[]): void {
     const c = this.chronicle;
     if (!c) return;
     const owners = c.owners(year);
     const before = this.scene?.owners;
     // Keep the old array when nothing changed hands, so lettering need not be laid out again.
     const same = before !== undefined && before.length === owners.length && owners.every((o, p) => o === before[p]);
-    this.scene = { chronicle: c, year, lens, selected, owners: same ? before : owners };
+    this.scene = { chronicle: c, year, lens, selected, owners: same ? before : owners, route };
     this.terrain.tinted = lens === 'land' ? 0 : 1;
     this.terrain.borders = lens === 'population' ? 0 : 1;
     this.terrain.setTint(tintFor(c, lens, year, selected, owners));
@@ -310,7 +310,7 @@ export class Atlas {
     const top = document.createElement('canvas');
     const letters = new Overlay(top);
     letters.setGeography(this.geo, RELIEF);
-    letters.draw(cam, 2, { ...this.scene, selected: null });
+    letters.draw(cam, 2, { ...this.scene, selected: null, route: undefined });
     const out = document.createElement('canvas');
     out.width = base.width;
     out.height = base.height;

@@ -20,6 +20,18 @@ export const sentence = (rich: Rich): Rich => {
   return out;
 };
 
+/** Capitals wherever a sentence begins, even when it begins with a name that carries its own “the”. */
+export function sentences(rich: Rich): Rich {
+  let fresh = true;
+  return rich.map((part) => {
+    const raw = typeof part === 'string' ? part : part.text;
+    let text = fresh ? raw.replace(/^(\s*[“]?)(\p{Ll})/u, (_, a: string, b: string) => a + b.toUpperCase()) : raw;
+    if (typeof part === 'string') text = text.replace(/([.?!]”? +“?)(\p{Ll})/gu, (_, a: string, b: string) => a + b.toUpperCase());
+    if (text) fresh = /[.?!]”?\s+“?$/.test(text);
+    return typeof part === 'string' ? text : { ...part, text };
+  });
+}
+
 const PRETEXT: Record<WarKind, string> = {
   border: 'over', reconquest: 'to win back', claim: 'to press a claim to the throne in', holy: 'in the name of the faith, for', independence: 'over',
   civil: 'over', rivalry: 'out of old hatred, for', coalition: 'to break its power, beginning at', conquest: 'and meant to have it all, beginning with',

@@ -2,7 +2,6 @@ import type { Chronicle, Rich } from '../chronicle/chronicle.ts';
 import { roman, tell } from '../chronicle/chronicle.ts';
 import { faithSign, houseArms, realmArms, shield } from '../chronicle/heraldry.ts';
 import { count, describe, number, provinces, sentence, subject } from '../chronicle/prose.ts';
-import { threadsAt } from '../chronicle/threads.ts';
 import type { Concept } from '../lang/language.ts';
 import { CELL_KM2 } from '../map/lenses.ts';
 import { CRAFTS, has } from '../sim/crafts.ts';
@@ -12,8 +11,10 @@ import { INKS } from '../util/inks.ts';
 import type { App, Tab } from './app.ts';
 import { areaChart } from './chart.ts';
 import { h, svg } from './dom.ts';
+import { sitePage, siteRow, threadsPage } from './stories.ts';
+import { citySize, people } from './words.ts';
 
-type Content = (Node | string | null | undefined | false)[];
+export type Content = (Node | string | null | undefined | false)[];
 
 export interface Links {
   /** Show a place on the map. */
@@ -37,13 +38,11 @@ export function link(app: App, ref: Ref, text: string): HTMLElement {
   return h('a', { href: '#', class: ink ? 'inked' : '', style: ink ? `--ink-of:${ink}` : undefined, onclick: open }, text);
 }
 
-const people = (n: number): string => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 1 : 2)} million` : (Math.round(n / 100) * 100).toLocaleString('en'));
-
-function section(title: string, ...body: Content): HTMLElement {
+export function section(title: string, ...body: Content): HTMLElement {
   return h('section', null, h('h3', null, title), ...body);
 }
 
-function facts(...rows: ([string, Content | Node | string] | null)[]): HTMLElement {
+export function facts(...rows: ([string, Content | Node | string] | null)[]): HTMLElement {
   return h('dl', { class: 'facts' }, rows.filter((r) => r !== null).map(([k, v]) => [h('dt', null, k), h('dd', null, Array.isArray(v) ? v : [v])]));
 }
 
@@ -59,7 +58,7 @@ export function annals(app: App, events: HistoryEvent[]): HTMLElement {
       h('p', null, rich(app, describe(c, e))))));
 }
 
-function more<T>(items: T[], first: number, render: (part: T[]) => Node, words: (left: number) => string): HTMLElement {
+export function more<T>(items: T[], first: number, render: (part: T[]) => Node, words: (left: number) => string): HTMLElement {
   const box = h('div', { class: 'more' });
   let shown = 0;
   const grow = (by: number) => {
@@ -141,16 +140,6 @@ function chroniclePage(app: App, c: Chronicle, year: number): Content {
   ];
 }
 
-function threadsPage(app: App, c: Chronicle, year: number): Content {
-  const list = threadsAt(c, year);
-  return [
-    h('p', { class: 'hint' }, `Unfinished business in year ${year}. Places for a story to start.`),
-    list.length
-      ? h('ul', { class: 'threads' }, list.map((t) => h('li', null, h('h4', null, t.title), h('p', null, rich(app, sentence(t.body))))))
-      : h('p', { class: 'quiet' }, 'Nothing is left hanging this year. Try another.'),
-  ];
-}
-
 function indexPage(app: App, c: Chronicle, year: number): Content {
   const { w } = c;
   const realms = c.realmsAt(year);
@@ -179,6 +168,7 @@ function indexPage(app: App, c: Chronicle, year: number): Content {
       const list = works.filter((x) => x.kind === kind);
       return fold({ wonder: 'Wonders', treasure: 'Treasures', book: 'Books' }[kind], list.length, () => h('ul', { class: 'lines' }, list.map((x) => line({ kind: 'work', id: x.id }, sentence([c.work(x.id).text])[0] as string, `made ${x.made}`))));
     }),
+    fold('Ruins and tombs', c.sites.filter((x) => x.year <= year).length, () => h('ul', { class: 'lines' }, c.sites.filter((x) => x.year <= year).reverse().map((x) => siteRow(app, c, x)))),
     fold('Fallen realms', w.realms.filter((r) => r.claimantOf < 0 && r.ended >= 0 && r.ended <= year && r.ended - r.founded > 25).length, () =>
       h('ul', { class: 'lines' }, w.realms.filter((r) => r.claimantOf < 0 && r.ended >= 0 && r.ended <= year && r.ended - r.founded > 25).map((r) => line({ kind: 'realm', id: r.id }, c.realmName(r), `${r.founded}–${r.ended}`)))),
   ];
@@ -198,19 +188,20 @@ export function refPage(app: App, ref: Ref, links: Links): Content {
     case 'war': return warPage(app, c, ref.id);
     case 'work': return workPage(app, c, ref.id);
     case 'plague': return plaguePage(app, c, ref.id);
+    case 'site': return sitePage(app, c, c.sites[ref.id]);
     case 'event': return eventPage(app, c, c.w.events[ref.id], links);
     default: return [];
   }
 }
 
-function head(title: string, under: Rich | string, app: App, mark?: HTMLElement): HTMLElement {
+export function head(title: string, under: Rich | string, app: App, mark?: HTMLElement): HTMLElement {
   return h('header', { class: 'page-head' }, mark, h('div', null, h('h2', null, title), h('p', { class: 'age' }, typeof under === 'string' ? under : rich(app, under))));
 }
 
-const upper = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+export const upper = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Offer to visit a time when this thing existed, if the viewed year is not one. */
-function elsewhen(app: App, from: number, to: number, before: string, after: string): Node | null {
+export function elsewhen(app: App, from: number, to: number, before: string, after: string): Node | null {
   const { year } = app;
   if (year < from) return h('p', { class: 'elsewhen' }, `${before} `, h('button', { class: 'plain', onclick: () => app.setYear(from) }, `Go to year ${from}`));
   if (to >= 0 && year >= to) return h('p', { class: 'elsewhen' }, `${after} `, h('button', { class: 'plain', onclick: () => app.setYear(Math.max(from, to - 1)) }, `Go to year ${Math.max(from, to - 1)}`));
@@ -265,7 +256,7 @@ function reignList(app: App, c: Chronicle, r: Realm, year: number): HTMLElement 
   })), (n) => `Earlier rulers (${n} more)`);
 }
 
-function list(items: Rich[]): Rich {
+export function list(items: Rich[]): Rich {
   return items.flatMap((x, i): Rich => (i === 0 ? x : [i === items.length - 1 ? ' and ' : ', ', ...x]));
 }
 
@@ -281,7 +272,8 @@ function provincePage(app: App, c: Chronicle, p: number): Content {
   const events = c.eventsOf({ kind: 'province', id: p }).filter((e) => e.year <= year && e.kind !== 'ruler crowned');
   const works = w.works.filter((x) => x.province === p && x.made <= year && x.kind !== 'treasure');
   const city = c.cityAt(p, year);
-  const size = city > 100000 ? 'A great metropolis' : city > 40000 ? 'A great city' : city > 15000 ? 'A city' : city > 4000 ? 'A town' : 'A village';
+  const size = citySize(city);
+  const under = c.sites.filter((x) => x.province === p && x.year <= year);
   const setting = q.coastal ? (q.harbour > 0.45 ? 'on a sheltered harbour' : 'on the coast') : q.river >= 0 ? 'on a river' : q.rugged > 0.45 ? 'in the hills' : 'inland';
   const river = q.river >= 0 && w.geo.rivers[q.river].feature >= 0 ? c.featureName(w.geo.rivers[q.river].feature) : '';
   const series = w.citySamples.map((s) => s[p]);
@@ -299,6 +291,7 @@ function provincePage(app: App, c: Chronicle, p: number): Content {
       ['Tongue', rich(app, tell`${c.culture(w.cultureLog.at(p, year))}`)],
       ['Faith', rich(app, tell`${c.faith(w.faithLog.at(p, year))}`)],
     ),
+    app.plate?.kind === 'town' && app.planNotes.length > 0 && section('On the plan', h('p', { class: 'prose' }, app.planNotes.join(' '))),
     areaChart(series, { label: 'City', start: 0, step: SAMPLE, color: owner >= 0 ? INKS[w.realms[owner].color] : '#b9cbd2', year, format: people, onPick: (y) => app.setYear(y) }),
     whatIf(app, c, { province: p }),
     section('Who has held it', h('div', { class: 'spans', role: 'img', 'aria-label': 'Rulers of this place over time' }, spans.map(([from, o], i) => {
@@ -306,6 +299,7 @@ function provincePage(app: App, c: Chronicle, p: number): Content {
       return h('i', { style: `flex:${to - from};background:${o >= 0 ? INKS[w.realms[o].color] : '#dce7ea'}`, title: `${o >= 0 ? c.realmName(w.realms[o]) : 'Free'}, ${from}–${to}` });
     })), more([...spans].reverse(), 6, (part) => h('ul', { class: 'lines' }, part.map(([from, o]) => h('li', null, h('span', { class: 'since' }, `from ${from}`), o >= 0 ? link(app, { kind: 'realm', id: o }, c.realmName(w.realms[o])) : 'Nobody'))), (n) => `Earlier (${n} more)`)),
     names.length > 1 && section('Former names', h('ul', { class: 'lines' }, names.slice(0, -1).map((n, i) => h('li', null, h('span', { class: 'since' }, `until ${names[i + 1].from}`), n.text)))),
+    under.length > 0 && section('Underground', h('ul', { class: 'lines' }, under.map((x) => siteRow(app, c, x)))),
     works.length > 0 && section('Made here', h('ul', { class: 'lines' }, works.map((x) => h('li', null, link(app, { kind: 'work', id: x.id }, sentence([c.work(x.id).text])[0] as string), h('span', null, x.lost >= 0 && x.lost <= year ? `${x.made}–${x.lost}` : x.made))))),
     events.length > 0 && section('History', more(events.reverse(), 14, (part) => annals(app, part), (n) => `Earlier (${n} more)`)),
   ];
