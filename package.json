@@ -1,23 +1,27 @@
 {
   "name": "worldforge",
-  "version": "5.5.0",
+  "version": "6.0.0",
   "private": true,
-  "description": "Deterministic procedural world, civilization and story studio",
+  "type": "module",
+  "description": "Grow a world, watch its history, and change it.",
+  "license": "GPL-3.0-or-later",
   "engines": {
-    "node": ">=22.16"
+    "node": ">=22.18"
   },
   "scripts": {
-    "dev": "node scripts/serve.mjs",
-    "build": "node scripts/build-pages.mjs",
-    "test": "node scripts/test.mjs",
-    "test:syntax": "node tests/check-js-syntax.mjs",
-    "test:browser": "node tests/browser/pages-smoke.mjs",
-    "test:atlas": "node tests/browser/atlas-workspace.mjs",
-    "test:hd": "node tests/browser/hd-settlements.mjs",
-    "test:webgl": "node tests/browser/webgl-atlas.mjs",
-    "test:live": "node tests/browser/live-simulation.mjs"
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "check": "tsc",
+    "test": "node --test \"tests/*.test.ts\"",
+    "test:browser": "node tests/browser.mjs"
   },
   "devDependencies": {
-    "playwright": "1.64.1"
+    "@fontsource-variable/archivo": "^5.3.1",
+    "@fontsource-variable/brygada-1918": "^5.3.1",
+    "@types/node": "^26.6.12",
+    "playwright": "^1.64.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
   }
 }

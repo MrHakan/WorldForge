@@ -1,6 +1,0 @@
-(()=>{
-'use strict';
-if(typeof document==='undefined'||window.__worldforgeWorldOrderLoader)return;window.__worldforgeWorldOrderLoader=true;
-const {wait,style:css,script}=window.WorldForgeLoader;
-(async()=>{try{await wait(()=>window.WorldForgeDiplomacy&&window.WorldForgeDiplomacyUI&&window.WorldForgeTreasury&&window.WorldForgePolitics&&window.WorldForgeWorkforce&&window.WorldForgeWiki);css('src/features/world-order/world-order.css');await script('src/features/world-order/world-order-engine.js',()=>window.WorldForgeWorldOrder);await script('src/features/world-order/world-order-wiki-adapter.js',()=>window.WorldForgeWorldOrderWiki);await script('src/features/world-order/world-order-ui.js',()=>window.WorldForgeWorldOrderUI);const w=window.WorldForgeDiplomacyUI?.state?.world||window.WorldForgePoliticsUI?.state?.world||window.WorldForgeNutritionUI?.state?.world||window.WorldForgeReleaseUI?.state?.world;if(w){window.WorldForgeWorldOrder.initialize(w);window.WorldForgeWorldOrder.simulateWorldOrderYear(w,window.WorldForgeWorldOrder.absYear(w));window.WorldForgeWorldOrderUI.state.world=w;window.WorldForgeWorldOrderUI.render(true)}await script('src/features/worldbuilding/worldbuilding-loader.js',()=>window.__worldforgeWorldbuildingLoader)}catch(e){console.error('WorldForge v3.0 geopolitical-blocs/world-order bootstrap failed',e)}})();
-})();

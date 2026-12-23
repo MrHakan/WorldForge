@@ -1,6 +1,0 @@
-(()=>{
-'use strict';
-if(typeof document==='undefined'||window.__worldforgeResourceLoader)return;window.__worldforgeResourceLoader=true;
-const {wait,style:css,script}=window.WorldForgeLoader;
-(async()=>{try{await wait(()=>window.WorldForgeTechnology&&window.WorldForgeTechnologyUI&&window.WorldForgeWiki&&window.WorldForgeCalendar&&window.WorldForgeCity);css('src/features/resources/resource.css');await script('src/features/resources/resource-engine.js',()=>window.WorldForgeResources);await script('src/features/resources/resource-calibration.js',()=>window.WorldForgeResources?.BALANCE_VERSION==='1.8.1');await script('src/features/resources/resource-wiki-adapter.js',()=>window.WorldForgeResourceWiki);await script('src/features/resources/resource-ui.js',()=>window.WorldForgeResourceUI);const w=window.WorldForgeTechnologyUI?.state?.world||window.WorldForgeArtifactUI?.state?.world||window.WorldForgeReleaseUI?.state?.world;if(w){window.WorldForgeResources.initialize(w);window.WorldForgeResourceUI.state.world=w;window.WorldForgeResourceUI.render(true)}}catch(e){console.error('WorldForge v1.8 resource bootstrap failed',e)}})();
-})();
