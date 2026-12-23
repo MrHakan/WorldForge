@@ -1,6 +1,0 @@
-(()=>{
-'use strict';
-if(typeof document==='undefined'||window.__worldforgeNutritionLoader)return;window.__worldforgeNutritionLoader=true;
-const {wait,style:css,script}=window.WorldForgeLoader;
-(async()=>{try{await wait(()=>window.WorldForgeEmergency&&window.WorldForgeEmergencyUI&&window.WorldForgeResources&&window.WorldForgeHouseholds&&window.WorldForgeMunicipal&&window.WorldForgeWorkforce&&window.WorldForgeWiki);css('src/features/nutrition/nutrition.css');await script('src/features/nutrition/nutrition-engine.js',()=>window.WorldForgeNutrition);await script('src/features/nutrition/nutrition-wiki-adapter.js',()=>window.WorldForgeNutritionWiki);await script('src/features/nutrition/nutrition-ui.js',()=>window.WorldForgeNutritionUI);const w=window.WorldForgeEmergencyUI?.state?.world||window.WorldForgeMunicipalUI?.state?.world||window.WorldForgeHousingUI?.state?.world||window.WorldForgeWorkforceUI?.state?.world||window.WorldForgeReleaseUI?.state?.world;if(w){window.WorldForgeNutrition.initialize(w);window.WorldForgeNutrition.simulateNutritionYear(w,window.WorldForgeNutrition.absYear(w));window.WorldForgeNutritionUI.state.world=w;window.WorldForgeNutritionUI.render(true)}await script('src/features/politics/politics-loader.js',()=>window.__worldforgePoliticsLoader)}catch(e){console.error('WorldForge v2.8 nutrition/politics bootstrap failed',e)}})();
-})();

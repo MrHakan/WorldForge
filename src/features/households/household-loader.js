@@ -1,6 +1,0 @@
-(()=>{
-'use strict';
-if(typeof document==='undefined'||window.__worldforgeHouseholdLoader)return;window.__worldforgeHouseholdLoader=true;
-const {wait,style:css,script}=window.WorldForgeLoader;
-(async()=>{try{await wait(()=>window.WorldForgeWorkforce&&window.WorldForgeWorkforce.__laborCalibration&&window.WorldForgeWorkforceUI&&window.WorldForgeWiki);css('src/features/households/household.css');await script('src/features/households/household-engine.js',()=>window.WorldForgeHouseholds);await script('src/features/households/household-wiki-adapter.js',()=>window.WorldForgeHouseholdWiki);await script('src/features/households/household-ui.js',()=>window.WorldForgeHouseholdUI);const w=window.WorldForgeWorkforceUI?.state?.world||window.WorldForgeTreasuryUI?.state?.world||window.WorldForgeReleaseUI?.state?.world;if(w){window.WorldForgeHouseholds.initialize(w);window.WorldForgeHouseholds.simulateHouseholdYear(w,window.WorldForgeHouseholds.absYear(w),{applyPopulation:false});window.WorldForgeHouseholdUI.state.world=w;window.WorldForgeHouseholdUI.render(true)}await script('src/features/housing/housing-loader.js',()=>window.__worldforgeHousingLoader)}catch(e){console.error('WorldForge v2.4 household/housing bootstrap failed',e)}})();
-})();

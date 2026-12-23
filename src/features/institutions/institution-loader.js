@@ -1,6 +1,0 @@
-(()=>{
-'use strict';
-if(typeof document==='undefined'||window.__worldforgeInstitutionLoader)return;window.__worldforgeInstitutionLoader=true;
-const {wait,style:css,script}=window.WorldForgeLoader;
-(async()=>{try{await wait(()=>window.WorldForgeResources&&window.WorldForgeResourceUI&&window.WorldForgeTechnology&&window.WorldForgeKnowledge&&window.WorldForgeArtifacts&&window.WorldForgeWiki);css('src/features/institutions/institution.css');await script('src/features/institutions/institution-engine.js',()=>window.WorldForgeInstitutions);await script('src/features/institutions/institution-wiki-adapter.js',()=>window.WorldForgeInstitutionWiki);await script('src/features/institutions/institution-ui.js',()=>window.WorldForgeInstitutionUI);const w=window.WorldForgeResourceUI?.state?.world||window.WorldForgeTechnologyUI?.state?.world||window.WorldForgeReleaseUI?.state?.world;if(w){window.WorldForgeInstitutions.initialize(w);window.WorldForgeInstitutionUI.state.world=w;window.WorldForgeInstitutionUI.render(true)}}catch(e){console.error('WorldForge v1.9 institutions bootstrap failed',e)}})();
-})();

@@ -1,6 +1,0 @@
-(()=>{
-'use strict';
-if(typeof document==='undefined'||window.__worldforgeMunicipalLoader)return;window.__worldforgeMunicipalLoader=true;
-const {wait,style:css,script}=window.WorldForgeLoader;
-(async()=>{try{await wait(()=>window.WorldForgeHousing&&window.WorldForgeHousingUI&&window.WorldForgeHouseholds&&window.WorldForgeWorkforce&&window.WorldForgeWiki);css('src/features/municipal/municipal.css');await script('src/features/municipal/municipal-engine.js',()=>window.WorldForgeMunicipal);await script('src/features/municipal/municipal-wiki-adapter.js',()=>window.WorldForgeMunicipalWiki);await script('src/features/municipal/municipal-ui.js',()=>window.WorldForgeMunicipalUI);const w=window.WorldForgeHousingUI?.state?.world||window.WorldForgeHouseholdUI?.state?.world||window.WorldForgeWorkforceUI?.state?.world||window.WorldForgeReleaseUI?.state?.world;if(w){window.WorldForgeMunicipal.initialize(w);window.WorldForgeMunicipal.simulateMunicipalYear(w,window.WorldForgeMunicipal.absYear(w));window.WorldForgeMunicipalUI.state.world=w;window.WorldForgeMunicipalUI.render(true)}await script('src/features/emergency/emergency-loader.js',()=>window.__worldforgeEmergencyLoader)}catch(e){console.error('WorldForge v2.6 municipal/emergency bootstrap failed',e)}})();
-})();

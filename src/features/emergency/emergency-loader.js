@@ -1,6 +1,0 @@
-(()=>{
-'use strict';
-if(typeof document==='undefined'||window.__worldforgeEmergencyLoader)return;window.__worldforgeEmergencyLoader=true;
-const {wait,style:css,script}=window.WorldForgeLoader;
-(async()=>{try{await wait(()=>window.WorldForgeMunicipal&&window.WorldForgeMunicipalUI&&window.WorldForgeHousing&&window.WorldForgeHouseholds&&window.WorldForgeWorkforce&&window.WorldForgeWiki);css('src/features/emergency/emergency.css');await script('src/features/emergency/emergency-engine.js',()=>window.WorldForgeEmergency);await script('src/features/emergency/emergency-wiki-adapter.js',()=>window.WorldForgeEmergencyWiki);await script('src/features/emergency/emergency-ui.js',()=>window.WorldForgeEmergencyUI);const w=window.WorldForgeMunicipalUI?.state?.world||window.WorldForgeHousingUI?.state?.world||window.WorldForgeWorkforceUI?.state?.world||window.WorldForgeReleaseUI?.state?.world;if(w){window.WorldForgeEmergency.initialize(w);window.WorldForgeEmergency.simulateEmergencyYear(w,window.WorldForgeEmergency.absYear(w));window.WorldForgeEmergencyUI.state.world=w;window.WorldForgeEmergencyUI.render(true)}await script('src/features/nutrition/nutrition-loader.js',()=>window.__worldforgeNutritionLoader)}catch(e){console.error('WorldForge v2.7 emergency/nutrition bootstrap failed',e)}})();
-})();

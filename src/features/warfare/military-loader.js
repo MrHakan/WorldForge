@@ -1,6 +1,0 @@
-(()=>{
-'use strict';
-if(typeof document==='undefined'||window.__worldforgeMilitaryLoader)return;window.__worldforgeMilitaryLoader=true;
-const {wait,style:css,script}=window.WorldForgeLoader;
-(async()=>{try{await wait(()=>window.WorldForgeInstitutions&&window.WorldForgeInstitutionUI&&window.WorldForgeResources&&window.WorldForgeTechnology&&window.WorldForgeWiki&&window.WorldRenderer);css('src/features/warfare/military.css');await script('src/features/warfare/military-engine.js',()=>window.WorldForgeMilitary);await script('src/features/warfare/military-wiki-adapter.js',()=>window.WorldForgeMilitaryWiki);await script('src/features/warfare/military-ui.js',()=>window.WorldForgeMilitaryUI);const w=window.WorldForgeInstitutionUI?.state?.world||window.WorldForgeResourceUI?.state?.world||window.WorldForgeReleaseUI?.state?.world;if(w){window.WorldForgeMilitary.initialize(w);window.WorldForgeMilitaryUI.state.world=w;window.WorldForgeMilitaryUI.render(true)}}catch(e){console.error('WorldForge v2.0 military bootstrap failed',e)}})();
-})();
